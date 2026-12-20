@@ -1,7 +1,7 @@
 import { DragEvent, FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { Alert, Button, PageHeader, Panel } from "../components/ui";
+import { Alert, Button, MicroLabel, PageHeader, Panel } from "../components/ui";
 import type { Health } from "../types";
 
 const SAMPLES = [
@@ -54,14 +54,19 @@ export default function UploadPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         title="Upload drawing"
         description="PDF or PNG. Known sample filenames map to bundled extraction JSON in mock mode"
+        primary={
+          <Button type="submit" form="upload-form" disabled={!file || busy}>
+            {busy ? "Extracting and processing" : "Upload and process"}
+          </Button>
+        }
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.9fr)]">
         <Panel className="p-6">
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form id="upload-form" onSubmit={onSubmit} className="space-y-4">
             <label
               onDragOver={(event) => {
                 event.preventDefault();
@@ -91,8 +96,8 @@ export default function UploadPage() {
 
         <div className="space-y-4">
           <Panel className="p-5">
-            <h2 className="text-base font-medium">Vision mode</h2>
-            <p className="mt-2 text-sm text-secondary">
+            <MicroLabel>Vision mode</MicroLabel>
+            <p className="mt-3 text-sm text-secondary">
               Current mode: <span className="font-mono text-ink">{health?.vision_mode ?? "unknown"}</span>
             </p>
             <p className="mt-1 text-sm text-secondary">
@@ -100,8 +105,8 @@ export default function UploadPage() {
             </p>
           </Panel>
           <Panel className="p-5">
-            <h2 className="text-base font-medium">Sample drawings</h2>
-            <p className="mt-2 text-sm text-secondary">Download a mock print, then upload it</p>
+            <MicroLabel>Sample drawings</MicroLabel>
+            <p className="mt-3 text-sm text-secondary">Download a mock print, then upload it</p>
             <ul className="mt-4 divide-y divide-line">
               {SAMPLES.map((sample) => (
                 <li key={sample.href} className="py-2.5">

@@ -19,9 +19,12 @@ class Settings(BaseSettings):
     vision_mode: str = "mock"
     openai_api_key: str = ""
     openai_vision_model: str = "gpt-4o"
+    openai_chat_model: str = "gpt-4o-mini"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     prepared_by: str = "Quality Engineering"
     upload_dir: Path = BACKEND_ROOT / "data" / "uploads"
+    photo_dir: Path = BACKEND_ROOT / "data" / "photos"
+    photo_max_bytes: int = 8 * 1024 * 1024
     sample_drawings_dir: Path = PROJECT_ROOT / "data" / "sample_drawings"
     samples_dir: Path = PROJECT_ROOT / "samples"
     jwt_secret: str = "qa101-demo-local-only-not-for-production"
@@ -35,6 +38,10 @@ class Settings(BaseSettings):
     @property
     def live_vision_available(self) -> bool:
         return self.vision_mode.lower() == "live" and bool(self.openai_api_key.strip())
+
+    @property
+    def llm_available(self) -> bool:
+        return bool(self.openai_api_key.strip())
 
 
 @lru_cache

@@ -1,27 +1,31 @@
 import { gageStatusLabel, reviewStatusLabel, ruleResultLabel } from "../types";
 
-type Tone = "neutral" | "good" | "warn" | "bad" | "ctq";
+type Tone = "neutral" | "good" | "warn" | "action" | "bad" | "ctq";
 
-const DOT: Record<Tone, string> = {
-  neutral: "bg-muted",
-  good: "bg-good",
-  warn: "bg-warn",
-  bad: "bg-bad",
-  ctq: "bg-stamp",
-};
-
-const TEXT: Record<Tone, string> = {
-  neutral: "text-secondary",
-  good: "text-good",
-  warn: "text-warn",
-  bad: "text-bad",
-  ctq: "text-stamp",
-};
+function pillClass(tone: Tone): string {
+  switch (tone) {
+    case "neutral":
+      return "bg-raised text-secondary";
+    case "good":
+      return "bg-good-soft text-good";
+    case "warn":
+      return "bg-warn-soft text-warn";
+    case "action":
+      return "bg-action-soft text-action";
+    case "bad":
+      return "bg-bad-soft text-bad";
+    case "ctq":
+      return "bg-accent-soft text-accent-ink";
+    default: {
+      const _exhaustive: never = tone;
+      return _exhaustive;
+    }
+  }
+}
 
 export function Badge({ children, tone = "neutral" }: { children: string; tone?: Tone }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${TEXT[tone]}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${DOT[tone]}`} aria-hidden="true" />
+    <span className={`inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-medium ${pillClass(tone)}`}>
       {children}
     </span>
   );
@@ -54,7 +58,20 @@ export function ReviewBadge({ status }: { status: string }) {
 export function RuleBadge({ result }: { result: string }) {
   try {
     const label = ruleResultLabel(result);
-    const tone: Tone = result === "pass" ? "good" : result === "warn" ? "warn" : "bad";
+    let tone: Tone = "neutral";
+    switch (result) {
+      case "pass":
+        tone = "good";
+        break;
+      case "warn":
+        tone = "warn";
+        break;
+      case "fail":
+        tone = "bad";
+        break;
+      default:
+        tone = "neutral";
+    }
     return <Badge tone={tone}>{label}</Badge>;
   } catch {
     return <Badge>{result}</Badge>;
@@ -64,9 +81,45 @@ export function RuleBadge({ result }: { result: string }) {
 export function GageBadge({ status }: { status: string }) {
   try {
     const label = gageStatusLabel(status);
-    const tone: Tone = status === "available" ? "good" : status === "cal_overdue" ? "bad" : "warn";
+    let tone: Tone = "neutral";
+    switch (status) {
+      case "available":
+        tone = "good";
+        break;
+      case "cal_overdue":
+        tone = "bad";
+        break;
+      case "in_use":
+        tone = "action";
+        break;
+      default:
+        tone = "neutral";
+    }
     return <Badge tone={tone}>{label}</Badge>;
   } catch {
     return <Badge>{status}</Badge>;
   }
+}
+
+export function DrawingStatusBadge({ status, label }: { status: string; label: string }) {
+  let tone: Tone = "neutral";
+  switch (status) {
+    case "approved":
+      tone = "good";
+      break;
+    case "in_review":
+    case "extracted":
+    case "processed":
+      tone = "warn";
+      break;
+    case "uploaded":
+      tone = "action";
+      break;
+    case "rejected":
+      tone = "bad";
+      break;
+    default:
+      tone = "neutral";
+  }
+  return <Badge tone={tone}>{label}</Badge>;
 }

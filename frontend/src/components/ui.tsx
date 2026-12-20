@@ -5,7 +5,7 @@ type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 function buttonClass(variant: ButtonVariant): string {
   switch (variant) {
     case "primary":
-      return "bg-accent text-white hover:bg-accent-hover disabled:bg-accent/50";
+      return "bg-accent text-white hover:bg-accent-hover disabled:bg-line disabled:text-muted";
     case "secondary":
       return "border border-line bg-surface text-ink hover:bg-raised disabled:text-muted";
     case "danger":
@@ -35,22 +35,52 @@ export function Button({
   );
 }
 
+export function MicroLabel({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <p className={`micro ${className}`}>{children}</p>;
+}
+
 export function PageHeader({
   title,
   description,
-  actions,
+  search,
+  secondary,
+  primary,
 }: {
   title: string;
   description?: string;
-  actions?: ReactNode;
+  search?: ReactNode;
+  secondary?: ReactNode;
+  primary?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-[28px] font-medium leading-[1.15] tracking-tight text-ink">{title}</h1>
+        <h1 className="font-serif text-[32px] font-medium leading-[1.15] tracking-tight text-ink">{title}</h1>
         {description ? <p className="mt-2 max-w-2xl text-sm leading-5 text-secondary">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        {search}
+        {secondary}
+        {primary}
+      </div>
+    </div>
+  );
+}
+
+export function KpiStrip({
+  items,
+}: {
+  items: { label: string; value: string; note: string }[];
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {items.map((item) => (
+        <section key={item.label} className="rounded-card border border-line bg-surface px-4 py-4 shadow-raise">
+          <MicroLabel>{item.label}</MicroLabel>
+          <p className="mt-3 font-mono text-[28px] font-medium tabular leading-none text-ink">{item.value}</p>
+          <p className="mt-2 text-sm text-muted">{item.note}</p>
+        </section>
+      ))}
     </div>
   );
 }
@@ -92,7 +122,7 @@ export function EmptyState({
 }) {
   return (
     <div className="rounded-card border border-line bg-surface px-6 py-12 text-center">
-      <p className="text-base font-medium text-ink">{title}</p>
+      <p className="font-serif text-xl font-medium text-ink">{title}</p>
       <p className="mx-auto mt-2 max-w-md text-sm leading-5 text-secondary">{body}</p>
       {action ? <div className="mt-6 flex justify-center">{action}</div> : null}
     </div>
@@ -148,5 +178,85 @@ export function Balloon({ n }: { n: number }) {
 }
 
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-card border border-line bg-surface ${className}`}>{children}</section>;
+  return <section className={`rounded-card border border-line bg-surface shadow-raise ${className}`}>{children}</section>;
+}
+
+export function Provenance({ children }: { children: string }) {
+  return <p className="micro mt-2 text-accent-ink">{children}</p>;
+}
+
+export function Callout({
+  tone,
+  children,
+}: {
+  tone: "good" | "warn";
+  children: ReactNode;
+}) {
+  const styles = tone === "good" ? "border-good/20 bg-good-soft text-good" : "border-warn/20 bg-warn-soft text-warn";
+  return <div className={`rounded-control border px-4 py-3 text-sm leading-5 ${styles}`}>{children}</div>;
+}
+
+export function MetaGrid({
+  items,
+}: {
+  items: { label: string; value: string; accent?: boolean }[];
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {items.map((item) => (
+        <div
+          key={item.label}
+          className={`rounded-control border px-3 py-3 ${
+            item.accent ? "border-accent/30 bg-accent-soft" : "border-line bg-raised"
+          }`}
+        >
+          <MicroLabel>{item.label}</MicroLabel>
+          <p className="mt-1 font-mono text-sm tabular text-ink">{item.value}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ConfidenceField({
+  confidence,
+  accepted,
+  onAccept,
+  onEdit,
+}: {
+  confidence: number;
+  accepted?: boolean;
+  onAccept: () => void;
+  onEdit: () => void;
+}) {
+  const pct = Math.round(confidence * 100);
+  const needsReview = !accepted && confidence < 0.75;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className={`font-mono text-xs tabular ${needsReview ? "font-medium text-warn" : "text-muted"}`}>
+        {pct}% confidence{needsReview ? " · review" : accepted ? " · accepted" : ""}
+      </span>
+      <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={onAccept}>
+        Accept
+      </button>
+      <button type="button" className="text-xs font-medium text-secondary hover:underline" onClick={onEdit}>
+        Edit
+      </button>
+    </div>
+  );
+}
+
+export function SectionHead({
+  title,
+  hint,
+}: {
+  title: string;
+  hint?: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+      <h2 className="text-base font-medium text-ink">{title}</h2>
+      {hint ? <p className="micro">{hint}</p> : null}
+    </div>
+  );
 }

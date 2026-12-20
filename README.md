@@ -32,23 +32,31 @@ Quality engineers still balloon drawings by hand, pick gages from tribal knowled
 ## Product
 
 <p align="center">
-  <img src="docs/screenshots/login.png" alt="QA-101 sign-in with quality engineer and gage admin demo accounts" width="49%" />
-  <img src="docs/screenshots/dashboard.png" alt="Shop desk dashboard with drawings waiting for review" width="49%" />
+  <img src="docs/screenshots/login.png" alt="Acme Motion Systems QA-101 sign-in with quality engineer and gage admin demo accounts" width="49%" />
+  <img src="docs/screenshots/dashboard.png" alt="Shop desk with KPI strip, flags by rule, and drawing queue" width="49%" />
 </p>
 
 <p align="center">
   <img src="docs/screenshots/manifold-preview.png" alt="Manifold housing print MFD-5520 with MMC position, datums, and pin-gage holes" width="49%" />
-  <img src="docs/screenshots/control-plan.png" alt="Released manifold inspection control plan with Excel and PDF export" width="49%" />
+  <img src="docs/screenshots/control-plan.png" alt="Inspection control plan staged until Confirm release, then Excel and PDF export" width="49%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/floor-inspect.png" alt="Zero-login incoming inspection form tied to a released control plan" width="49%" />
+  <img src="docs/screenshots/ask-the-plan.png" alt="In-app ask-the-plan chat for CTQ and gage lookup" width="49%" />
 </p>
 
 | Surface | What a reviewer sees |
 | --- | --- |
-| Sign-in | Quality engineer and gage admin demo roles |
-| Shop desk | Drawings, flag counts, vision mode, gage inventory size |
-| Drawing detail | Rasterized sheets, extracted characteristics, matched gages |
-| Review queue | Only flagged items: preview, rule findings, gage override, approve or reject |
-| Control plan | ICP table with sheet, MMC/LMC/RFS, CTQ, method, sample plan; export blocked until flags clear |
+| Sign-in | Quality engineer and gage admin demo roles, plus kiosk links |
+| Shop desk | KPI strip, flags by rule, drawing queue, plain-English view filter |
+| Drawing detail | Rasterized sheets, confidence-flagged extraction, gage match drawer |
+| Review queue | Master list with right evidence drawer; Approve stages until Confirm updates |
+| Control plan | ICP table; Excel/PDF stay blocked until flags clear and Confirm release |
 | Gage inventory | Range, resolution, uncertainty, calibration status; admin CSV import and reseed |
+| Floor inspect | Zero-login incoming inspection against a released plan |
+| Ask the plan | Persistent shop-floor messaging lookup for CTQs, gages, plan status, and cal-overdue tools |
+| Settings | Copper or teal customer accent |
 
 ### Drawing previews
 
@@ -124,16 +132,17 @@ These passwords are for the local portfolio demo only. They are not production s
 | `qe` | `qe-demo` | `quality_engineer` | Upload, process, review, export |
 | `admin` | `admin-demo` | `admin` | Everything a QE can do, plus CSV import, reseed, and user create |
 
-Unauthenticated callers can read `/api/health`. Every other API requires a Bearer token. Mutating review and upload routes require `quality_engineer` or `admin`. Gage import and reseed require `admin`.
+Unauthenticated callers can read `/api/health` and the `/api/floor/*` kiosk routes. Other APIs require a Bearer token. Mutating review and upload routes require `quality_engineer` or `admin`. Gage import and reseed require `admin`.
 
 ### Sample walkthrough
 
 1. Start backend and frontend. Sign in as `qe` / `qe-demo`.
 2. Open **Upload Drawing**. Download `manifold_rev_a.pdf` (MMC, datums, pin-gage holes) or `nist_ctc_02.pdf` (3-sheet NIST print).
 3. Click **Upload and process**. Confirm sheet previews on the drawing detail page.
-4. Open **Review Queue**. Approve flagged items. Override a gage if needed.
-5. Open **Control Plan**. After the queue is clear, export Excel and PDF. Sheet numbers appear on the plan and in the export.
+4. Open **Review Queue**. Stage Approve, Reject, or a gage override, then click **Confirm updates**. Nothing writes back until that sign-off.
+5. Open **Control Plan**. After the queue is clear, click **Confirm release**. The sign-off is stored, so a reload stays released. Then export Excel and PDF. Sheet numbers appear on the plan and in the export.
 6. Sign in as `admin` / `admin-demo` to import `samples/gage_inventory.csv` or reseed the catalog on an existing database.
+7. Open `/floor` without signing in to submit an incoming inspection, or `/ask` to look up CTQs and gages.
 
 Other samples:
 
@@ -207,7 +216,17 @@ Extraction JSON is always persisted on the drawing record.
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/health` | public | Service, vision mode, gage count |
+| GET | `/api/health` | public | Service, vision mode, drawing/gage counts, cal-overdue count |
+| GET | `/api/floor/plans` | public | Released (or available) control plans for the kiosk |
+| POST | `/api/floor/inspections` | public | Store a floor inspection result |
+| POST | `/api/floor/ask` | public | Persist and answer an in-app plan/gage lookup |
+| GET | `/api/floor/ask/{thread_id}` | public | Reload a persisted ask-the-plan thread |
+| POST | `/api/floor/sms` | public | SMS-ready inbound webhook `{from, body}`; a provider such as Twilio can point here later |
+| POST | `/api/floor/photos` | public | Upload a JPEG/PNG/WebP floor photo |
+| GET | `/api/floor/photos/{id}` | public | Serve a stored floor photo |
+| POST | `/api/views/interpret` | user | Interpret a plain-English view locally or with an LLM when `OPENAI_API_KEY` is set |
+| POST | `/api/control-plans/{drawing_id}/release` | QE/admin | Persist Confirm release sign-off |
+| PATCH | `/api/drawings/{id}/features/{feature_id}` | QE/admin | Accept or edit an extracted characteristic |
 | POST | `/api/auth/login` | public | Issue JWT |
 | GET | `/api/auth/me` | user | Current user |
 | GET | `/api/rules` | user | Rule catalog |
@@ -274,7 +293,7 @@ Each rule returns `pass` / `fail` / `warn`, severity, message, and whether human
 
 Excel (`openpyxl`) and PDF (`reportlab`) include part number, drawing rev, date, prepared by, and ICP columns: item #, sheet, characteristic, nominal, tolerance, GD&T, material condition, CTQ, method/gage, sample size/frequency, reaction plan, review status.
 
-Export is **blocked** until every flagged item is approved and no items remain rejected.
+Export is **blocked** until every flagged item is approved, no items remain rejected, and Confirm release is stored. Reprocess or a later review decision clears that sign-off until the plan is confirmed again.
 
 ## Testing
 
@@ -289,6 +308,8 @@ Tests cover shop rules (pass and fail), 10:1 capability, range coverage, hole â†
 ## Limitations
 
 - Mock extraction for unknown files is heuristic. Live vision needs an OpenAI key and still falls back to mock on failure.
+- Plain-English view editing uses a local phrase parser unless `OPENAI_API_KEY` is set, in which case the desk asks an LLM and falls back locally on failure.
+- Ask the plan is an in-app persisted thread plus an SMS-ready webhook. Real carrier SMS is out of scope until a provider is pointed at `POST /api/floor/sms`.
 - NIST JSON sidecars are curated subsets, not a full balloon of every PMI annotation.
 - Shop prints are original demo drawings, not OEM production packages.
 - Auth is a portfolio JWT demo with seeded users, not SSO or a full identity provider.
@@ -300,4 +321,4 @@ NIST CTC-01/02/03 PDFs are public-domain U.S. government works from the NIST MBE
 
 ## Frontend notes
 
-Quality-engineering UI with login, Dashboard, Upload, Review Queue, Gage Inventory, and Control Plan. Drawing detail shows multi-sheet previews, sheet numbers, MMC/LMC/RFS, reference dims, and thread gage type. Empty, loading, and error states are included. TypeScript unions use exhaustive `switch` checks.
+White-labeled QA-101 UI for Acme Motion Systems: copper accent by default, optional teal preset in Settings. Desktop uses a left rail, center workspace, and right evidence drawer. Surfaces include login, Shop desk, Upload, Review Queue, Gage Inventory, Control Plan, Settings, zero-login `/floor` and `/inspect`, and `/ask`. Drawing detail shows multi-sheet previews, sheet numbers, MMC/LMC/RFS, reference dims, thread gage type, and confidence Accept/Edit. Review decisions stay staged until Confirm updates. Empty, loading, and error states are included. TypeScript unions use exhaustive `switch` checks.

@@ -8,11 +8,13 @@ from sqlalchemy.orm import Session, selectinload
 from app.auth import get_current_user, require_quality_engineer
 from app.config import get_settings
 from app.db import get_db
-from app.models import Drawing, User
-from app.schemas import DrawingDetailOut, DrawingOut, ProcessResultOut
+from app.models import ControlPlanItem, Drawing, ExtractedFeature, User
+from app.schemas import DrawingDetailOut, DrawingOut, ExtractedFeatureOut, FeaturePatchIn, ProcessResultOut
 from app.serializers import serialize_control_plan, serialize_drawing, serialize_drawing_detail
-from app.services.control_plan import extract_if_needed, rebuild_plan
+from app.services.tolerance import format_gdnt, format_tolerance
+from app.services.control_plan import extract_if_needed, rebuild_plan, refresh_plan_rules
 from app.services.previews import ensure_previews, preview_file
+from app.services.sheets import backfill_drawing_sheets
 from app.services.vision import file_sha256
 
 
@@ -106,6 +108,9 @@ def get_drawing(
         drawing = _load_drawing(db, drawing_id)
     except Exception:
         pass
+    backfill_drawing_sheets(db, drawing)
+    db.commit()
+    drawing = _load_drawing(db, drawing_id)
     return serialize_drawing_detail(db, drawing)
 
 
@@ -139,6 +144,54 @@ def get_extraction(
         db.commit()
         drawing = _load_drawing(db, drawing_id)
     return drawing.extraction_json or {}
+
+
+@router.patch("/{drawing_id}/features/{feature_id}", response_model=ExtractedFeatureOut)
+def patch_feature(
+    drawing_id: int,
+    feature_id: int,
+    payload: FeaturePatchIn,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_quality_engineer),
+) -> ExtractedFeatureOut:
+    feature = (
+        db.query(ExtractedFeature)
+        .filter(ExtractedFeature.id == feature_id, ExtractedFeature.drawing_id == drawing_id)
+        .first()
+    )
+    if feature is None:
+        raise HTTPException(status_code=404, detail="Extracted feature not found")
+    edited = False
+    if payload.characteristic is not None:
+        feature.characteristic = payload.characteristic.strip() or feature.characteristic
+        edited = True
+    if payload.nominal is not None:
+        feature.nominal = payload.nominal
+        edited = True
+    if payload.tolerance_plus is not None:
+        feature.tolerance_plus = payload.tolerance_plus
+        edited = True
+    if payload.tolerance_minus is not None:
+        feature.tolerance_minus = payload.tolerance_minus
+        edited = True
+    if payload.accept or edited:
+        feature.confidence = 1.0
+        note = "Accepted from extraction review" if payload.accept and not edited else "Edited during extraction review"
+        feature.notes = f"{feature.notes} · {note}" if feature.notes else note
+    drawing = _load_drawing(db, drawing_id)
+    if drawing.plan_items:
+        refresh_plan_rules(db, drawing, edited_feature_id=feature.id)
+    else:
+        plan_item = db.query(ControlPlanItem).filter(ControlPlanItem.feature_id == feature.id).first()
+        if plan_item is not None:
+            plan_item.characteristic = feature.characteristic
+            plan_item.nominal = feature.nominal
+            plan_item.confidence = feature.confidence
+            plan_item.tolerance_display = format_tolerance(feature)
+            plan_item.gdnt_display = format_gdnt(feature)
+    db.commit()
+    db.refresh(feature)
+    return ExtractedFeatureOut.model_validate(feature)
 
 
 @router.post("/{drawing_id}/process", response_model=ProcessResultOut)

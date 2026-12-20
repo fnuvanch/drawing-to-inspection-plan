@@ -72,6 +72,9 @@ def migrate_schema() -> None:
     _add_column_if_missing("control_plan_items", "sheet", "sheet INTEGER")
     _add_column_if_missing("control_plan_items", "is_reference", "is_reference BOOLEAN DEFAULT 0")
     _add_column_if_missing("control_plan_items", "material_condition", "material_condition VARCHAR(8)")
+    _add_column_if_missing("floor_inspections", "photo_id", "photo_id INTEGER")
+    _add_column_if_missing("floor_inspections", "photo_path", "photo_path VARCHAR(512)")
+    _add_column_if_missing("floor_inspections", "photo_content_type", "photo_content_type VARCHAR(128)")
 
 
 def init_db() -> None:

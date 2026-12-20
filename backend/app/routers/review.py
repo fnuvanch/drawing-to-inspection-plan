@@ -6,6 +6,7 @@ from app.db import get_db
 from app.models import ControlPlanItem, Drawing, Gage, ReviewDecision, User
 from app.schemas import ReviewDecisionIn, ReviewDecisionOut, ReviewQueueItemOut
 from app.serializers import serialize_review_item
+from app.services.release import invalidate_release
 from app.services.tolerance import format_gdnt, format_tolerance
 
 
@@ -110,6 +111,7 @@ def approve_item(
     )
     db.add(decision)
     db.flush()
+    invalidate_release(db, item.drawing_id)
     _refresh_drawing_status(db, item.drawing_id)
     db.commit()
     db.refresh(decision)
@@ -136,6 +138,7 @@ def reject_item(
     )
     db.add(decision)
     db.flush()
+    invalidate_release(db, item.drawing_id)
     _refresh_drawing_status(db, item.drawing_id)
     db.commit()
     db.refresh(decision)

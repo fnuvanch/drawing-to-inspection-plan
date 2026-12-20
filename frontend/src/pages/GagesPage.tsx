@@ -1,8 +1,10 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { PlainEnglishBar } from "../components/PlainEnglishBar";
 import { GageBadge } from "../components/StatusBadge";
-import { Alert, Button, EmptyState, Field, PageHeader, Panel, Select, Skeleton } from "../components/ui";
+import { Alert, Button, EmptyState, Field, KpiStrip, PageHeader, Panel, SectionHead, Select, Skeleton, TextInput } from "../components/ui";
+import type { ParsedView } from "../plainEnglish";
 import type { Gage } from "../types";
 import { gageTypeLabel } from "../types";
 
@@ -48,6 +50,9 @@ export default function GagesPage() {
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState("");
+  const [parsed, setParsed] = useState<ParsedView | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const isAdmin = user?.role === "admin";
 
   async function load() {
@@ -65,6 +70,17 @@ export default function GagesPage() {
   useEffect(() => {
     void load();
   }, [gageType, status]);
+
+  const visible = useMemo(() => {
+    return gages.filter((gage) => {
+      const haystack = `${gage.gage_id} ${gage.name} ${gage.location}`.toLowerCase();
+      if (search && !haystack.includes(search.toLowerCase())) return false;
+      if (!parsed) return true;
+      if (parsed.calOverdue && gage.status !== "cal_overdue") return false;
+      if (parsed.search && !haystack.includes(parsed.search)) return false;
+      return true;
+    });
+  }, [gages, parsed, search]);
 
   async function onImport(event: FormEvent) {
     event.preventDefault();
@@ -96,17 +112,47 @@ export default function GagesPage() {
     }
   }
 
+  const overdue = gages.filter((gage) => gage.status === "cal_overdue").length;
+  const available = gages.filter((gage) => gage.status === "available").length;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Gage inventory"
-        description="Matching uses range coverage, 10:1 capability, and characteristic type. Admins can import CSV or reseed"
+        description="Matching uses range coverage, 10:1 capability, and characteristic type"
+        search={
+          <TextInput
+            className="w-56"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search gages"
+            aria-label="Search gages"
+          />
+        }
+        primary={
+          isAdmin ? (
+            <Button type="button" disabled={busy} onClick={() => void onReseed()}>
+              Reseed catalog
+            </Button>
+          ) : undefined
+        }
       />
+
+      <KpiStrip
+        items={[
+          { label: "Gages in crib", value: String(gages.length), note: "Filtered inventory count" },
+          { label: "Available", value: String(available), note: "Ready for matching" },
+          { label: "Cal overdue", value: String(overdue), note: "Do not use on CTQ" },
+          { label: "Locations", value: String(new Set(gages.map((gage) => gage.location)).size), note: "Crib drawers and benches" },
+        ]}
+      />
+
+      <PlainEnglishBar onApply={setParsed} />
 
       {isAdmin ? (
         <Panel className="p-5">
-          <h2 className="text-base font-medium">Refresh inventory</h2>
-          <p className="mt-1 text-sm text-secondary">
+          <p className="micro">Refresh inventory</p>
+          <p className="mt-2 text-sm text-secondary">
             Upload a CSV with gage_id, name, gage_type, units, range_min, range_max, resolution, and uncertainty.
             Sample file:{" "}
             <a className="text-accent hover:underline" href="/samples/gage_inventory.csv" download>
@@ -157,32 +203,39 @@ export default function GagesPage() {
       {loading ? <Skeleton className="h-64 w-full" /> : null}
       {notice ? <Alert tone="good">{notice}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
-      {!loading && gages.length === 0 ? (
+      {!loading && visible.length === 0 ? (
         <EmptyState
           title="No gages match these filters"
           body="Clear the type or status filter, or ask an admin to import the shop inventory"
         />
       ) : null}
-      {!loading && gages.length > 0 ? (
+      {!loading && visible.length > 0 ? (
         <Panel className="overflow-hidden">
+          <SectionHead title="Crib register" hint="From gage crib" />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[960px] text-left text-sm">
-              <thead className="border-b border-line bg-canvas text-xs text-muted">
+              <thead className="border-b border-line bg-raised">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Asset</th>
-                  <th className="px-3 py-3 font-medium">Name</th>
-                  <th className="px-3 py-3 font-medium">Type</th>
-                  <th className="px-3 py-3 font-medium">Range</th>
-                  <th className="px-3 py-3 font-medium">Resolution</th>
-                  <th className="px-3 py-3 font-medium">Uncertainty</th>
-                  <th className="px-3 py-3 font-medium">Cal due</th>
-                  <th className="px-3 py-3 font-medium">Location</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="micro px-4 py-3">Asset</th>
+                  <th className="micro px-3 py-3">Name</th>
+                  <th className="micro px-3 py-3">Type</th>
+                  <th className="micro px-3 py-3">Range</th>
+                  <th className="micro px-3 py-3">Resolution</th>
+                  <th className="micro px-3 py-3">Uncertainty</th>
+                  <th className="micro px-3 py-3">Cal due</th>
+                  <th className="micro px-3 py-3">Location</th>
+                  <th className="micro px-4 py-3">Status</th>
                 </tr>
               </thead>
               <tbody>
-                {gages.map((gage) => (
-                  <tr key={gage.id} className="border-b border-line last:border-0 hover:bg-canvas">
+                {visible.map((gage) => (
+                  <tr
+                    key={gage.id}
+                    onClick={() => setSelectedId(gage.id)}
+                    className={`cursor-pointer border-b border-line last:border-0 ${
+                      selectedId === gage.id ? "border-l-4 border-l-accent bg-accent-soft/60" : "hover:bg-raised"
+                    }`}
+                  >
                     <td className="px-4 py-3 font-mono text-xs">{gage.gage_id}</td>
                     <td className="px-3 py-3">{gage.name}</td>
                     <td className="px-3 py-3">{typeLabel(gage.gage_type)}</td>
@@ -191,7 +244,9 @@ export default function GagesPage() {
                     </td>
                     <td className="px-3 py-3 font-mono tabular">{gage.resolution}</td>
                     <td className="px-3 py-3 font-mono tabular">{gage.uncertainty}</td>
-                    <td className="px-3 py-3 font-mono tabular">{gage.calibration_due ?? "—"}</td>
+                    <td className={`px-3 py-3 font-mono tabular ${gage.status === "cal_overdue" ? "font-semibold text-bad" : ""}`}>
+                      {gage.calibration_due ?? "—"}
+                    </td>
                     <td className="px-3 py-3">{gage.location}</td>
                     <td className="px-4 py-3">
                       <GageBadge status={gage.status} />

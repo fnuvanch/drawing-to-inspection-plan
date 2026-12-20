@@ -1,7 +1,8 @@
 import { FormEvent, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { Button, Field, TextInput, Alert } from "../components/ui";
 import { useAuth } from "../auth";
+import { DEFAULT_THEME } from "../theme";
 
 const DEMOS = [
   { username: "qe", password: "qe-demo", label: "Quality engineer", detail: "Upload, review, export" },
@@ -38,8 +39,9 @@ export default function LoginPage() {
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_0.9fr]">
       <section className="flex flex-col justify-center bg-rail px-6 py-12 sm:px-10 lg:px-16">
         <div className="max-w-md">
-          <p className="text-base font-medium text-ink">QA-101</p>
-          <h1 className="mt-6 text-[32px] font-medium leading-[1.15] text-ink">
+          <p className="font-serif text-2xl font-medium text-ink">{DEFAULT_THEME.customerName}</p>
+          <p className="mt-1 text-sm text-muted">{DEFAULT_THEME.productName} · Drawing to control plan</p>
+          <h1 className="mt-8 font-serif text-[36px] font-medium leading-[1.15] text-ink">
             Turn a shop print into an inspection control plan
           </h1>
           <p className="mt-4 text-sm leading-6 text-secondary">
@@ -50,11 +52,21 @@ export default function LoginPage() {
             <li>2. Extract characteristics and match gages</li>
             <li>3. Review only the flagged items</li>
           </ol>
+          <p className="mt-10 text-sm text-secondary">
+            Floor kiosk:{" "}
+            <Link className="text-accent hover:underline" to="/floor">
+              Incoming inspection
+            </Link>
+            {" · "}
+            <Link className="text-accent hover:underline" to="/ask">
+              Ask the plan
+            </Link>
+          </p>
         </div>
       </section>
       <section className="flex items-center justify-center bg-canvas px-4 py-10">
         <form onSubmit={onSubmit} className="w-full max-w-md rounded-card border border-line bg-surface p-6 shadow-raise sm:p-8">
-          <h2 className="text-xl font-medium text-ink">Sign in</h2>
+          <h2 className="font-serif text-2xl font-medium text-ink">Sign in</h2>
           <p className="mt-2 text-sm text-secondary">Use a demo account or enter credentials</p>
           <div className="mt-5 grid gap-2">
             {DEMOS.map((demo) => (

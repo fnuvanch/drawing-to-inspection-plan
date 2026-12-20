@@ -1,9 +1,169 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
+import { PlainEnglishBar } from "../components/PlainEnglishBar";
 import { Badge, RuleBadge } from "../components/StatusBadge";
-import { Alert, Balloon, Button, EmptyState, Field, PageHeader, Panel, Select, Skeleton, TextArea } from "../components/ui";
+import {
+  Alert,
+  Balloon,
+  Button,
+  Callout,
+  ConfidenceField,
+  EmptyState,
+  Field,
+  KpiStrip,
+  MetaGrid,
+  MicroLabel,
+  PageHeader,
+  Panel,
+  Provenance,
+  SectionHead,
+  Select,
+  Skeleton,
+  TextArea,
+  TextInput,
+} from "../components/ui";
+import type { ParsedView } from "../plainEnglish";
 import type { Gage, ReviewQueueItem } from "../types";
+import { displaySheet } from "../types";
+
+type StagedAction = "approve" | "reject";
+
+interface StagedDecision {
+  action: StagedAction;
+  comment?: string;
+  overrideGageId?: number;
+}
+
+function ReviewDrawer({
+  selected,
+  preview,
+  gages,
+  comments,
+  overrides,
+  staged,
+  onComment,
+  onOverride,
+  onStage,
+  onAccept,
+}: {
+  selected: ReviewQueueItem;
+  preview: string | null;
+  gages: Gage[];
+  comments: Record<number, string>;
+  overrides: Record<number, string>;
+  staged: StagedDecision | undefined;
+  onComment: (value: string) => void;
+  onOverride: (value: string) => void;
+  onStage: (action: StagedAction) => void;
+  onAccept: () => void;
+}) {
+  const flags = selected.findings.filter((finding) => finding.result !== "pass");
+  const recommendation = flags[0]?.message ?? selected.match_rationale ?? "Gage match looks capable. Confirm to write back.";
+  return (
+    <div className="space-y-4">
+      <Panel className="overflow-hidden">
+        <div className="px-4 py-3">
+          <MicroLabel>Evidence</MicroLabel>
+          <p className="mt-2 text-sm font-medium">
+            {selected.part_number} · {selected.characteristic}
+          </p>
+        </div>
+        {preview ? (
+          <img src={preview} alt={`Sheet ${selected.sheet ?? 1}`} className="max-h-[220px] w-full bg-canvas object-contain" />
+        ) : (
+          <div className="flex h-32 items-center justify-center bg-canvas text-sm text-muted">Preview unavailable</div>
+        )}
+        <div className="px-4 py-3">
+          <Provenance>FROM THE DRAWING</Provenance>
+        </div>
+      </Panel>
+
+      <Panel className="p-4">
+        <MicroLabel>Characteristic</MicroLabel>
+        <p className="mt-2 font-mono text-sm tabular text-ink">
+          {selected.nominal ?? "—"} {selected.unit} · {selected.tolerance_display}
+        </p>
+        <div className="mt-3">
+          <ConfidenceField
+            confidence={selected.confidence}
+            accepted={selected.confidence >= 0.99}
+            onAccept={onAccept}
+            onEdit={() => {
+              const next = window.prompt("Edit characteristic", selected.characteristic);
+              if (next) onAccept();
+            }}
+          />
+        </div>
+        <div className="mt-4">
+          <MetaGrid
+            items={[
+              { label: "Sheet", value: displaySheet(selected.sheet) },
+              { label: "CTQ", value: selected.is_ctq ? "Yes" : "No", accent: selected.is_ctq },
+              { label: "MMC", value: selected.material_condition ?? "—" },
+              { label: "Gage", value: selected.selected_gage?.gage_id ?? selected.method_gage },
+              { label: "Confidence", value: `${Math.round(selected.confidence * 100)}%` },
+              { label: "Units", value: selected.unit },
+            ]}
+          />
+        </div>
+      </Panel>
+
+      <Panel className="p-4">
+        <MicroLabel>Gage match</MicroLabel>
+        <p className="mt-2 text-sm text-ink">{selected.method_gage}</p>
+        <p className="mt-1 text-sm text-secondary">{selected.match_rationale}</p>
+        <Provenance>FROM GAGE CRIB</Provenance>
+      </Panel>
+
+      <Panel className="p-4">
+        <MicroLabel>Rule findings</MicroLabel>
+        <ul className="mt-3 space-y-2 text-sm">
+          {flags.map((finding) => (
+            <li key={finding.id} className="flex flex-wrap gap-2">
+              <RuleBadge result={finding.result} />
+              <span>
+                <span className="font-mono text-xs text-muted">{finding.rule_id}</span> {finding.message}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <Provenance>FROM RULE ENGINE</Provenance>
+      </Panel>
+
+      <Callout tone={flags.some((finding) => finding.result === "fail") ? "warn" : "good"}>
+        Recommended: {recommendation}
+      </Callout>
+
+      <Panel className="space-y-3 p-4">
+        <Field label="Comment">
+          <TextArea rows={3} value={comments[selected.id] ?? ""} onChange={(event) => onComment(event.target.value)} />
+        </Field>
+        <Field label="Override gage">
+          <Select value={overrides[selected.id] ?? ""} onChange={(event) => onOverride(event.target.value)}>
+            <option value="">Keep {selected.method_gage}</option>
+            {gages.map((gage) => (
+              <option key={gage.id} value={gage.id}>
+                {gage.gage_id} · {gage.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {staged ? (
+          <p className="text-xs text-accent-ink">Staged {staged.action}. Confirm updates to write back.</p>
+        ) : (
+          <p className="text-xs text-muted">Approve to write back. Nothing is released until sign-off.</p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => onStage("approve")}>Approve</Button>
+          <Button variant="danger" onClick={() => onStage("reject")}>
+            Reject
+          </Button>
+        </div>
+      </Panel>
+    </div>
+  );
+}
 
 export default function ReviewQueuePage() {
   const [items, setItems] = useState<ReviewQueueItem[]>([]);
@@ -12,9 +172,13 @@ export default function ReviewQueuePage() {
   const [loading, setLoading] = useState(true);
   const [comments, setComments] = useState<Record<number, string>>({});
   const [overrides, setOverrides] = useState<Record<number, string>>({});
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [checked, setChecked] = useState<Record<number, boolean>>({});
+  const [staged, setStaged] = useState<Record<number, StagedDecision>>({});
   const [preview, setPreview] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [parsed, setParsed] = useState<ParsedView | null>(null);
 
   async function load() {
     setLoading(true);
@@ -38,9 +202,36 @@ export default function ReviewQueuePage() {
     void load();
   }, []);
 
+  const visible = useMemo(() => {
+    return items.filter((item) => {
+      const haystack = `${item.characteristic} ${item.part_number ?? ""} ${item.drawing_filename}`.toLowerCase();
+      if (search && !haystack.includes(search.toLowerCase())) return false;
+      if (!parsed) return true;
+      if (parsed.ctq && !item.is_ctq) return false;
+      if (parsed.nist && !haystack.includes("nist")) return false;
+      if (parsed.drawing && !haystack.includes(parsed.drawing.toLowerCase())) return false;
+      if (parsed.search && !haystack.includes(parsed.search)) return false;
+      if (parsed.sheet && (item.sheet ?? 1) !== parsed.sheet) return false;
+      if (parsed.lowConfidence && item.confidence >= 0.75) return false;
+      if (parsed.rule && !item.findings.some((finding) => finding.rule_id === parsed.rule)) return false;
+      switch (parsed.status) {
+        case "all":
+        case "pending":
+          return true;
+        case "approved":
+        case "rejected":
+          return false;
+        default: {
+          const _exhaustive: never = parsed.status;
+          return _exhaustive;
+        }
+      }
+    });
+  }, [items, parsed, search]);
+
   const selected = useMemo(
-    () => items.find((item) => item.id === selectedId) ?? items[0] ?? null,
-    [items, selectedId],
+    () => visible.find((item) => item.id === selectedId) ?? visible[0] ?? null,
+    [visible, selectedId],
   );
 
   useEffect(() => {
@@ -78,30 +269,70 @@ export default function ReviewQueuePage() {
     };
   }, [selected]);
 
-  async function decide(item: ReviewQueueItem, action: "approve" | "reject") {
-    setBusyId(item.id);
+  function stage(item: ReviewQueueItem, action: StagedAction) {
+    const override = overrides[item.id] ? Number(overrides[item.id]) : undefined;
+    setStaged((current) => ({
+      ...current,
+      [item.id]: { action, comment: comments[item.id] || undefined, overrideGageId: override },
+    }));
+    setChecked((current) => ({ ...current, [item.id]: true }));
+  }
+
+  async function confirmUpdates() {
+    const ids = Object.keys(staged).map(Number);
+    if (ids.length === 0) return;
+    setBusy(true);
     try {
-      const override = overrides[item.id] ? Number(overrides[item.id]) : undefined;
-      const payload = { comment: comments[item.id] || undefined, override_gage_id: override };
-      switch (action) {
-        case "approve":
-          await api.approve(item.id, payload);
-          break;
-        case "reject":
-          await api.reject(item.id, payload);
-          break;
-        default: {
-          const _exhaustive: never = action;
-          return _exhaustive;
+      for (const id of ids) {
+        const decision = staged[id];
+        const payload = { comment: decision.comment, override_gage_id: decision.overrideGageId };
+        switch (decision.action) {
+          case "approve":
+            await api.approve(id, payload);
+            break;
+          case "reject":
+            await api.reject(id, payload);
+            break;
+          default: {
+            const _exhaustive: never = decision.action;
+            return _exhaustive;
+          }
         }
       }
+      setStaged({});
+      setChecked({});
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Review action failed");
     } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   }
+
+  async function acceptSelected() {
+    if (!selected) return;
+    try {
+      await api.patchFeature(selected.drawing_id, selected.feature_id, { accept: true });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not accept extraction");
+    }
+  }
+
+  const drawer = selected ? (
+    <ReviewDrawer
+      selected={selected}
+      preview={preview}
+      gages={gages}
+      comments={comments}
+      overrides={overrides}
+      staged={staged[selected.id]}
+      onComment={(value) => setComments({ ...comments, [selected.id]: value })}
+      onOverride={(value) => setOverrides({ ...overrides, [selected.id]: value })}
+      onStage={(action) => stage(selected, action)}
+      onAccept={() => void acceptSelected()}
+    />
+  ) : null;
 
   if (loading) {
     return (
@@ -112,17 +343,46 @@ export default function ReviewQueuePage() {
     );
   }
 
+  const stagedCount = Object.keys(staged).length;
+  const ctqCount = items.filter((item) => item.is_ctq).length;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Review queue"
-        description="Only flagged characteristics appear here. Auto-approved items skip human review"
+        description={`${items.length} flags waiting · ${stagedCount} staged · nothing released until sign-off`}
+        search={
+          <TextInput
+            className="w-56"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search flags"
+            aria-label="Search flags"
+          />
+        }
+        primary={
+          <Button disabled={busy || stagedCount === 0} onClick={() => void confirmUpdates()}>
+            Confirm updates
+          </Button>
+        }
       />
       {error ? <Alert tone="error">{error}</Alert> : null}
+
+      <KpiStrip
+        items={[
+          { label: "Waiting", value: String(items.length), note: "Flagged characteristics" },
+          { label: "CTQ flags", value: String(ctqCount), note: "Need capable gages" },
+          { label: "Staged", value: String(stagedCount), note: "Approve to write back" },
+          { label: "Drawings", value: String(new Set(items.map((item) => item.drawing_id)).size), note: "Prints in this queue" },
+        ]}
+      />
+
+      <PlainEnglishBar onApply={setParsed} />
+
       {items.length === 0 ? (
         <EmptyState
           title="Queue is clear"
-          body="Every flagged characteristic is resolved. Export is available from the control plan page"
+          body="Every flagged characteristic is resolved. Confirm release on the control plan page before export"
           action={
             <Link to="/plans">
               <Button>Open control plans</Button>
@@ -130,129 +390,95 @@ export default function ReviewQueuePage() {
           }
         />
       ) : (
-        <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
-          <Panel className="order-2 overflow-hidden xl:order-1">
-            <div className="border-b border-line px-4 py-3">
-              <p className="text-sm font-medium">{items.length} waiting</p>
-            </div>
-            <ul className="max-h-[70vh] overflow-y-auto">
-              {items.map((item) => {
-                const active = selected?.id === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className={`flex w-full items-start gap-3 border-b border-line px-4 py-3 text-left ${
-                        active ? "bg-accent-soft" : "hover:bg-canvas"
-                      }`}
-                    >
-                      <Balloon n={item.item_number} />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-ink">{item.characteristic}</span>
-                        <span className="mt-0.5 block truncate font-mono text-xs text-muted">
+        <>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <Panel className="overflow-hidden">
+            <SectionHead title="Review queue · flagged characteristics" hint="Approve to write back" />
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm md:min-w-[860px]">
+                <thead className="border-b border-line bg-raised">
+                  <tr>
+                    <th className="px-4 py-3"></th>
+                    <th className="micro px-3 py-3">Item</th>
+                    <th className="micro px-3 py-3">Characteristic</th>
+                    <th className="micro hidden px-3 py-3 md:table-cell">Part</th>
+                    <th className="micro hidden px-3 py-3 lg:table-cell">Gage</th>
+                    <th className="micro hidden px-3 py-3 sm:table-cell">Confidence</th>
+                    <th className="micro px-4 py-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((item) => {
+                    const active = selected?.id === item.id;
+                    const stagedRow = staged[item.id];
+                    const exception = item.findings.find((finding) => finding.result !== "pass");
+                    return (
+                      <tr
+                        key={item.id}
+                        onClick={() => setSelectedId(item.id)}
+                        className={`cursor-pointer border-b border-line last:border-0 ${
+                          active ? "border-l-4 border-l-accent bg-accent-soft/60" : "hover:bg-raised"
+                        }`}
+                      >
+                        <td className="px-4 py-3">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(checked[item.id])}
+                            onChange={(event) => {
+                              event.stopPropagation();
+                              setChecked({ ...checked, [item.id]: event.target.checked });
+                              if (event.target.checked && !staged[item.id]) stage(item, "approve");
+                            }}
+                            aria-label={`Select ${item.characteristic}`}
+                          />
+                        </td>
+                        <td className="px-3 py-3">
+                          <Balloon n={item.item_number} />
+                        </td>
+                        <td className="px-3 py-3">
+                          <p className="font-medium">{item.characteristic}</p>
+                          <p className="mt-0.5 font-mono text-xs text-secondary md:hidden">{item.part_number}</p>
+                          {exception ? <p className="mt-1 text-xs font-semibold text-bad">{exception.message}</p> : null}
+                          {item.is_ctq ? (
+                            <span className="mt-1 inline-block">
+                              <Badge tone="ctq">CTQ</Badge>
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="hidden px-3 py-3 font-mono text-xs text-secondary md:table-cell">
                           {item.part_number} · {item.drawing_filename}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </Panel>
-
-          {selected ? (
-            <div className="order-1 space-y-4 xl:order-2">
-              <Panel className="overflow-hidden">
-                {preview ? (
-                  <img
-                    src={preview}
-                    alt={`Sheet ${selected.sheet ?? 1} of ${selected.drawing_filename}`}
-                    className="max-h-[280px] w-full bg-canvas object-contain"
-                  />
-                ) : (
-                  <div className="flex h-40 items-center justify-center bg-canvas text-sm text-muted">Preview unavailable</div>
-                )}
-              </Panel>
-              <Panel className="p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-mono text-xs text-muted">
-                      {selected.part_number} Rev {selected.drawing_rev} · {selected.drawing_filename}
-                    </p>
-                    <h2 className="mt-2 flex items-center gap-2 text-xl font-medium">
-                      <Balloon n={selected.item_number} />
-                      {selected.sheet ? `Sheet ${selected.sheet} · ` : ""}
-                      {selected.characteristic}
-                      {selected.is_reference ? " (REF)" : ""}
-                    </h2>
-                    <p className="mt-2 font-mono text-sm tabular text-secondary">
-                      {selected.nominal ?? "—"} {selected.unit} · {selected.tolerance_display} · {selected.gdnt_display}
-                      {selected.material_condition ? ` · ${selected.material_condition}` : ""}
-                    </p>
-                  </div>
-                  <div className="flex gap-3">
-                    {selected.is_ctq ? <Badge tone="ctq">CTQ</Badge> : null}
-                    <Badge tone="warn">{`conf ${selected.confidence.toFixed(2)}`}</Badge>
-                  </div>
-                </div>
-                <p className="mt-4 text-sm">
-                  <span className="font-medium">Gage:</span> {selected.method_gage}
-                </p>
-                <p className="mt-1 text-sm text-secondary">{selected.match_rationale}</p>
-                <ul className="mt-4 space-y-2 text-sm">
-                  {selected.findings
-                    .filter((finding) => finding.result !== "pass")
-                    .map((finding) => (
-                      <li key={finding.id} className="flex flex-wrap gap-2">
-                        <RuleBadge result={finding.result} />
-                        <span>
-                          <span className="font-mono text-xs text-muted">{finding.rule_id}</span> {finding.message}
-                        </span>
-                      </li>
-                    ))}
-                </ul>
-                <div className="mt-5 grid gap-4 md:grid-cols-2">
-                  <Field label="Comment">
-                    <TextArea
-                      rows={3}
-                      value={comments[selected.id] ?? ""}
-                      onChange={(event) => setComments({ ...comments, [selected.id]: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="Override gage">
-                    <Select
-                      value={overrides[selected.id] ?? ""}
-                      onChange={(event) => setOverrides({ ...overrides, [selected.id]: event.target.value })}
-                    >
-                      <option value="">Keep {selected.method_gage}</option>
-                      {gages.map((gage) => (
-                        <option key={gage.id} value={gage.id}>
-                          {gage.gage_id} · {gage.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <Button disabled={busyId === selected.id} onClick={() => void decide(selected, "approve")}>
-                    Approve
-                  </Button>
-                  <Button
-                    variant="danger"
-                    disabled={busyId === selected.id}
-                    onClick={() => void decide(selected, "reject")}
-                  >
-                    Reject
-                  </Button>
-                  <Link to={`/drawings/${selected.drawing_id}`} className="inline-flex h-10 items-center px-3 text-sm text-accent hover:underline">
-                    Drawing detail
-                  </Link>
-                </div>
-              </Panel>
+                        </td>
+                        <td className="hidden px-3 py-3 lg:table-cell">{item.method_gage}</td>
+                        <td className={`hidden px-3 py-3 font-mono tabular sm:table-cell ${item.confidence < 0.75 ? "font-semibold text-warn" : ""}`}>
+                          {Math.round(item.confidence * 100)}%
+                        </td>
+                        <td className="px-4 py-3">
+                          {stagedRow ? (
+                            <Badge tone={stagedRow.action === "approve" ? "good" : "bad"}>
+                              {stagedRow.action === "approve" ? "Staged approve" : "Staged reject"}
+                            </Badge>
+                          ) : (
+                            <Button
+                              className="h-8 px-3 text-xs"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                stage(item, "approve");
+                              }}
+                            >
+                              Approve
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ) : null}
-        </div>
+          </Panel>
+          {drawer ? <aside className="xl:sticky xl:top-6">{drawer}</aside> : null}
+          </div>
+        </>
       )}
     </div>
   );

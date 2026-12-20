@@ -225,6 +225,10 @@ class ControlPlanOut(BaseModel):
     items: list[ControlPlanItemOut]
     findings: list[RuleFindingOut]
     export_ready: bool
+    flags_cleared: bool = False
+    released: bool = False
+    released_by: Optional[str] = None
+    released_at: Optional[datetime] = None
     pending_review_count: int
     approved_count: int
     rejected_count: int
@@ -235,13 +239,168 @@ class HealthOut(BaseModel):
     status: str
     vision_mode: str
     live_vision_available: bool
+    llm_available: bool = False
     database: str
     gage_count: int
+    drawing_count: int = 0
+    cal_overdue_count: int = 0
+    last_processed_at: Optional[datetime] = None
+
+
+class FeaturePatchIn(BaseModel):
+    characteristic: Optional[str] = None
+    nominal: Optional[float] = None
+    tolerance_plus: Optional[float] = None
+    tolerance_minus: Optional[float] = None
+    accept: bool = False
+
+
+class FloorPlanItemOut(BaseModel):
+    item_number: int
+    characteristic: str
+    nominal: Optional[float] = None
+    unit: str
+    tolerance_display: str
+    method_gage: str
+    sample_size: str
+    sample_frequency: str
+    is_ctq: bool
+    sheet: Optional[int] = None
+
+
+class FloorPlanOut(BaseModel):
+    drawing_id: int
+    part_number: Optional[str] = None
+    drawing_rev: Optional[str] = None
+    title: Optional[str] = None
+    export_ready: bool
+    released: bool = False
+    pending_review_count: int
+    items: list[FloorPlanItemOut] = Field(default_factory=list)
+
+
+class FloorGageOut(BaseModel):
+    gage_id: str
+    name: str
+    gage_type: str
+    units: str
+    range_min: float
+    range_max: float
+    location: str
+    status: str
+
+
+class FloorInspectionIn(BaseModel):
+    drawing_id: Optional[int] = None
+    part_number: str
+    serial: str
+    work_center: str
+    qty_inspected: int = Field(ge=1, default=1)
+    defect_count: int = Field(ge=0, le=3, default=0)
+    inspector_name: str = "Floor inspector"
+    photo_name: Optional[str] = None
+    photo_id: Optional[int] = None
+    notes: Optional[str] = None
+
+
+class FloorInspectionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    drawing_id: Optional[int] = None
+    part_number: str
+    serial: str
+    work_center: str
+    qty_inspected: int
+    defect_count: int
+    inspector_name: str
+    photo_name: Optional[str] = None
+    photo_id: Optional[int] = None
+    photo_url: Optional[str] = None
+    notes: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+
+class FloorPhotoOut(BaseModel):
+    id: int
+    original_filename: str
+    content_type: str
+    byte_size: int
+    url: str
+
+
+class FloorChatMessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    thread_id: str
+    role: str
+    body: str
+    provenance: Optional[str] = None
+    channel: str = "app"
+    sender: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+
+class FloorAskIn(BaseModel):
+    question: str
+    thread_id: Optional[str] = None
+
+
+class FloorAskOut(BaseModel):
+    answer: str
+    provenance: str
+    latency_ms: int
+    thread_id: str
+    messages: list[FloorChatMessageOut] = Field(default_factory=list)
+
+
+class FloorSmsIn(BaseModel):
+    from_: str = Field(alias="from")
+    body: str
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class FloorSmsOut(BaseModel):
+    reply: str
+    provenance: str
+    thread_id: str
+    sms_ready: bool = True
 
 
 class ProcessResultOut(BaseModel):
     drawing: DrawingDetailOut
     plan: ControlPlanOut
+
+
+class PlanReleaseOut(BaseModel):
+    drawing_id: int
+    released: bool
+    released_by: Optional[str] = None
+    released_at: Optional[datetime] = None
+    flags_cleared: bool
+    export_ready: bool
+
+
+class ViewInterpretIn(BaseModel):
+    query: str
+
+
+class ViewInterpretOut(BaseModel):
+    status: str = "all"
+    ctq: bool = False
+    nist: bool = False
+    cal_overdue: bool = False
+    low_confidence: bool = False
+    sheet: Optional[int] = None
+    drawing: Optional[str] = None
+    rule: Optional[str] = None
+    search: Optional[str] = None
+    sort_flags_desc: bool = False
+    group_by: str = "none"
+    source: str = "local"
+    note: str
 
 
 class LoginIn(BaseModel):

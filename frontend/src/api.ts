@@ -2,6 +2,13 @@ import type {
   ControlPlan,
   Drawing,
   DrawingDetail,
+  ExtractedFeature,
+  FloorAskResult,
+  FloorChatMessage,
+  FloorGage,
+  FloorInspection,
+  FloorPhoto,
+  FloorPlan,
   Gage,
   GageImportResult,
   Health,
@@ -10,6 +17,7 @@ import type {
   RuleCatalogItem,
   TokenResponse,
   User,
+  ViewInterpretResult,
 } from "./types";
 
 const TOKEN_KEY = "qa101_token";
@@ -105,6 +113,63 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   controlPlan: (drawingId: number) => request<ControlPlan>(`/api/control-plans/${drawingId}`),
+  releasePlan: (drawingId: number) =>
+    request(`/api/control-plans/${drawingId}/release`, { method: "POST" }),
+  interpretView: (query: string) =>
+    request<ViewInterpretResult>("/api/views/interpret", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    }),
+  patchFeature: (
+    drawingId: number,
+    featureId: number,
+    payload: {
+      characteristic?: string;
+      nominal?: number;
+      tolerance_plus?: number;
+      tolerance_minus?: number;
+      accept?: boolean;
+    },
+  ) =>
+    request<ExtractedFeature>(`/api/drawings/${drawingId}/features/${featureId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  floorPlans: () => request<FloorPlan[]>("/api/floor/plans"),
+  floorPlan: (drawingId: number) => request<FloorPlan>(`/api/floor/plans/${drawingId}`),
+  floorGages: (q?: string) => request<FloorGage[]>(`/api/floor/gages${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  floorInspections: () => request<FloorInspection[]>("/api/floor/inspections"),
+  submitInspection: (payload: {
+    drawing_id?: number;
+    part_number: string;
+    serial: string;
+    work_center: string;
+    qty_inspected: number;
+    defect_count: number;
+    inspector_name: string;
+    photo_name?: string;
+    photo_id?: number;
+    notes?: string;
+  }) =>
+    request<FloorInspection>("/api/floor/inspections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  uploadFloorPhoto: async (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return request<FloorPhoto>("/api/floor/photos", { method: "POST", body });
+  },
+  askPlan: (question: string, threadId?: string) =>
+    request<FloorAskResult>("/api/floor/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, thread_id: threadId }),
+    }),
+  askThread: (threadId: string) => request<FloorChatMessage[]>(`/api/floor/ask/${encodeURIComponent(threadId)}`),
   exportBlob: async (drawingId: number, kind: "xlsx" | "pdf") => {
     const headers = new Headers();
     const token = getToken();

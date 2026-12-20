@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
+import { PlainEnglishBar } from "../components/PlainEnglishBar";
 import { Badge, ReviewBadge } from "../components/StatusBadge";
-import { Alert, Balloon, Button, EmptyState, PageHeader, Panel, Select, Skeleton } from "../components/ui";
+import { Alert, Balloon, Button, Callout, EmptyState, KpiStrip, PageHeader, Panel, SectionHead, Select, Skeleton } from "../components/ui";
+import type { ParsedView } from "../plainEnglish";
 import type { ControlPlan, Drawing } from "../types";
+import { displaySheet } from "../types";
 
 export default function ControlPlanPage() {
   const { id } = useParams();
@@ -12,7 +15,10 @@ export default function ControlPlanPage() {
   const [plan, setPlan] = useState<ControlPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const selectedId = id ? Number(id) : drawings.find((d) => d.plan_item_count > 0)?.id;
+  const [parsed, setParsed] = useState<ParsedView | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [releasing, setReleasing] = useState(false);
+  const selectedDrawingId = id ? Number(id) : drawings.find((d) => d.plan_item_count > 0)?.id;
 
   useEffect(() => {
     api
@@ -22,15 +28,16 @@ export default function ControlPlanPage() {
   }, []);
 
   useEffect(() => {
-    if (!selectedId) {
+    if (!selectedDrawingId) {
       setLoading(false);
       return;
     }
     setLoading(true);
     api
-      .controlPlan(selectedId)
+      .controlPlan(selectedDrawingId)
       .then((data) => {
         setPlan(data);
+        setSelectedId(data.items[0]?.id ?? null);
         setError(null);
       })
       .catch((err: Error) => {
@@ -38,10 +45,46 @@ export default function ControlPlanPage() {
         setError(err.message);
       })
       .finally(() => setLoading(false));
-  }, [selectedId]);
+  }, [selectedDrawingId]);
+
+  const visible = useMemo(() => {
+    if (!plan) return [];
+    const rows = plan.items.filter((item) => {
+      if (!parsed) return true;
+      const haystack = `${item.characteristic} ${item.method_gage} ${plan.drawing.part_number ?? ""} ${plan.drawing.original_filename}`.toLowerCase();
+      if (parsed.ctq && !item.is_ctq) return false;
+      if (parsed.nist && !haystack.includes("nist")) return false;
+      if (parsed.drawing && !haystack.includes(parsed.drawing.toLowerCase())) return false;
+      if (parsed.search && !haystack.includes(parsed.search)) return false;
+      if (parsed.sheet && (item.sheet ?? 1) !== parsed.sheet) return false;
+      if (parsed.lowConfidence && item.confidence >= 0.75) return false;
+      if (parsed.rule && !item.findings.some((finding) => finding.rule_id === parsed.rule)) return false;
+      switch (parsed.status) {
+        case "all":
+          return true;
+        case "pending":
+          return item.review_status === "pending_review";
+        case "approved":
+          return item.review_status === "approved" || item.review_status === "auto_approved";
+        case "rejected":
+          return item.review_status === "rejected";
+        default: {
+          const _exhaustive: never = parsed.status;
+          return _exhaustive;
+        }
+      }
+    });
+    if (parsed?.groupBy === "sheet") {
+      return [...rows].sort((a, b) => (a.sheet ?? 1) - (b.sheet ?? 1) || a.item_number - b.item_number);
+    }
+    if (parsed?.groupBy === "status") {
+      return [...rows].sort((a, b) => a.review_status.localeCompare(b.review_status));
+    }
+    return rows;
+  }, [plan, parsed]);
 
   async function download(kind: "xlsx" | "pdf") {
-    if (!plan) return;
+    if (!plan || !plan.released) return;
     let blob: Blob;
     try {
       blob = await api.exportBlob(plan.drawing.id, kind);
@@ -57,15 +100,30 @@ export default function ControlPlanPage() {
     URL.revokeObjectURL(url);
   }
 
+  async function confirmRelease() {
+    if (!plan) return;
+    setReleasing(true);
+    try {
+      await api.releasePlan(plan.drawing.id);
+      const refreshed = await api.controlPlan(plan.drawing.id);
+      setPlan(refreshed);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not confirm release");
+    } finally {
+      setReleasing(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Inspection control plan"
-        description="Export includes approved and auto-approved items after every flag is resolved"
-        actions={
+        description="Nothing released until sign-off. Export stays staged until you confirm release"
+        secondary={
           <Select
             className="min-w-[220px]"
-            value={selectedId ?? ""}
+            value={selectedDrawingId ?? ""}
             onChange={(event) => {
               if (event.target.value) navigate(`/plans/${event.target.value}`);
             }}
@@ -81,7 +139,25 @@ export default function ControlPlanPage() {
               ))}
           </Select>
         }
+        primary={
+          <Button disabled={!plan?.flags_cleared || plan.released || releasing} onClick={() => void confirmRelease()}>
+            {plan?.released ? "Released" : releasing ? "Releasing" : "Confirm release"}
+          </Button>
+        }
       />
+
+      {plan ? (
+        <KpiStrip
+          items={[
+            { label: "Auto-approved", value: String(plan.auto_approved_count), note: "No human flag" },
+            { label: "Approved", value: String(plan.approved_count), note: "Signed off in review" },
+            { label: "Pending", value: String(plan.pending_review_count), note: "Still in the queue" },
+            { label: "Rejected", value: String(plan.rejected_count), note: "Blocks export" },
+          ]}
+        />
+      ) : null}
+
+      <PlainEnglishBar onApply={setParsed} />
 
       {loading ? <Skeleton className="h-64 w-full" /> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
@@ -119,7 +195,7 @@ export default function ControlPlanPage() {
                 </Button>
               </div>
             </div>
-            {!plan.export_ready ? (
+            {!plan.flags_cleared ? (
               <div className="mt-4">
                 <Alert tone="warn">
                   Export is blocked until every flagged item is approved and no items remain rejected.{" "}
@@ -128,37 +204,49 @@ export default function ControlPlanPage() {
                   </Link>
                 </Alert>
               </div>
-            ) : null}
+            ) : (
+              <div className="mt-4">
+                <Callout tone={plan.released ? "good" : "warn"}>
+                  {plan.released
+                    ? `Release confirmed${plan.released_by ? ` by ${plan.released_by}` : ""}. Excel and PDF export are now available.`
+                    : "Approve to write back. Confirm release before the plan leaves the desk."}
+                </Callout>
+              </div>
+            )}
           </Panel>
 
           <Panel className="overflow-hidden">
+            <SectionHead title="Plan items · drafted from extraction" hint="Nothing released until sign-off" />
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1080px] text-left text-sm">
-                <thead className="border-b border-line bg-canvas text-xs text-muted">
+                <thead className="border-b border-line bg-raised">
                   <tr>
-                    <th className="px-4 py-3 font-medium">Item</th>
-                    <th className="px-3 py-3 font-medium">Sheet</th>
-                    <th className="px-3 py-3 font-medium">Characteristic</th>
-                    <th className="px-3 py-3 font-medium">Nominal</th>
-                    <th className="px-3 py-3 font-medium">Tolerance</th>
-                    <th className="px-3 py-3 font-medium">GD&T</th>
-                    <th className="px-3 py-3 font-medium">MMC</th>
-                    <th className="px-3 py-3 font-medium">CTQ</th>
-                    <th className="px-3 py-3 font-medium">Method / gage</th>
-                    <th className="px-3 py-3 font-medium">Sample</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
+                    <th className="micro px-4 py-3">Item</th>
+                    <th className="micro px-3 py-3">Sheet</th>
+                    <th className="micro px-3 py-3">Characteristic</th>
+                    <th className="micro px-3 py-3">Nominal</th>
+                    <th className="micro px-3 py-3">Tolerance</th>
+                    <th className="micro px-3 py-3">GD&T</th>
+                    <th className="micro px-3 py-3">MMC</th>
+                    <th className="micro px-3 py-3">CTQ</th>
+                    <th className="micro px-3 py-3">Method / gage</th>
+                    <th className="micro px-3 py-3">Sample</th>
+                    <th className="micro px-4 py-3">Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {plan.items.map((item) => (
+                  {visible.map((item) => (
                     <tr
                       key={item.id}
-                      className={`border-b border-line last:border-0 hover:bg-canvas ${item.is_ctq ? "bg-stamp-soft/40" : ""}`}
+                      onClick={() => setSelectedId(item.id)}
+                      className={`cursor-pointer border-b border-line last:border-0 ${
+                        selectedId === item.id ? "border-l-4 border-l-accent bg-accent-soft/60" : item.is_ctq ? "bg-accent-soft/30" : "hover:bg-raised"
+                      }`}
                     >
                       <td className="px-4 py-3">
                         <Balloon n={item.item_number} />
                       </td>
-                      <td className="px-3 py-3 font-mono tabular">{item.sheet ?? "—"}</td>
+                      <td className="px-3 py-3 font-mono tabular">{displaySheet(item.sheet)}</td>
                       <td className="px-3 py-3">
                         {item.characteristic}
                         {item.is_reference ? " (REF)" : ""}

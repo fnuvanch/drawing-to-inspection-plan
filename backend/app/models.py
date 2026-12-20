@@ -64,6 +64,9 @@ class Drawing(Base):
     findings: Mapped[list["RuleFinding"]] = relationship(
         back_populates="drawing", cascade="all, delete-orphan"
     )
+    release: Mapped[Optional["PlanRelease"]] = relationship(
+        back_populates="drawing", cascade="all, delete-orphan", uselist=False
+    )
 
 
 class ExtractedFeature(Base):
@@ -186,3 +189,60 @@ class RuleFinding(Base):
 
     drawing: Mapped["Drawing"] = relationship(back_populates="findings")
     plan_item: Mapped[Optional["ControlPlanItem"]] = relationship(back_populates="findings")
+
+
+class FloorInspection(Base):
+    __tablename__ = "floor_inspections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drawing_id: Mapped[Optional[int]] = mapped_column(ForeignKey("drawings.id"), nullable=True, index=True)
+    part_number: Mapped[str] = mapped_column(String(64), index=True)
+    serial: Mapped[str] = mapped_column(String(64))
+    work_center: Mapped[str] = mapped_column(String(64))
+    qty_inspected: Mapped[int] = mapped_column(Integer, default=1)
+    defect_count: Mapped[int] = mapped_column(Integer, default=0)
+    inspector_name: Mapped[str] = mapped_column(String(128), default="Floor inspector")
+    photo_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    photo_id: Mapped[Optional[int]] = mapped_column(ForeignKey("floor_photos.id"), nullable=True)
+    photo_path: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    photo_content_type: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    photo: Mapped[Optional["FloorPhoto"]] = relationship()
+
+
+class PlanRelease(Base):
+    __tablename__ = "plan_releases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drawing_id: Mapped[int] = mapped_column(ForeignKey("drawings.id"), unique=True, index=True)
+    released_by: Mapped[str] = mapped_column(String(128))
+    released_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    released_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    drawing: Mapped["Drawing"] = relationship(back_populates="release")
+
+
+class FloorPhoto(Base):
+    __tablename__ = "floor_photos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    original_filename: Mapped[str] = mapped_column(String(255))
+    stored_path: Mapped[str] = mapped_column(String(512))
+    content_type: Mapped[str] = mapped_column(String(128))
+    byte_size: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class FloorChatMessage(Base):
+    __tablename__ = "floor_chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    thread_id: Mapped[str] = mapped_column(String(128), index=True)
+    role: Mapped[str] = mapped_column(String(16))
+    body: Mapped[str] = mapped_column(Text)
+    provenance: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    channel: Mapped[str] = mapped_column(String(16), default="app")
+    sender: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

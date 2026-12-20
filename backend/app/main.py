@@ -6,8 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.db import SessionLocal, init_db
 from app.models import Gage
-from app.routers import auth, control_plans, drawings, gages, meta, review
+from app.routers import auth, control_plans, drawings, floor, gages, meta, review, views
 from app.seed import merge_missing_seed_gages, seed_gages_if_empty, seed_users_if_empty
+from app.services.sheets import backfill_all_sheets
 
 
 @asynccontextmanager
@@ -20,6 +21,7 @@ async def lifespan(_app: FastAPI):
         else:
             merge_missing_seed_gages(db)
         seed_users_if_empty(db)
+        backfill_all_sheets(db)
     finally:
         db.close()
     yield
@@ -47,3 +49,5 @@ app.include_router(drawings.router)
 app.include_router(gages.router)
 app.include_router(review.router)
 app.include_router(control_plans.router)
+app.include_router(floor.router)
+app.include_router(views.router)

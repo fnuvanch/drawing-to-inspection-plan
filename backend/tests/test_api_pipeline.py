@@ -20,6 +20,9 @@ def _client(tmp_path, monkeypatch) -> TestClient:
     get_settings.cache_clear()
     settings = get_settings()
     monkeypatch.setattr(settings, "upload_dir", upload_dir)
+    photo_dir = tmp_path / "photos"
+    photo_dir.mkdir()
+    monkeypatch.setattr(settings, "photo_dir", photo_dir)
     configure_engine(settings.database_url)
     init_db()
     db = SessionLocal()

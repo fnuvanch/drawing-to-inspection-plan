@@ -1,9 +1,137 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Badge, ReviewBadge, RuleBadge } from "../components/StatusBadge";
-import { Alert, Balloon, Button, EmptyState, PageHeader, Panel, Skeleton } from "../components/ui";
-import type { ControlPlan, DrawingDetail } from "../types";
+import {
+  Alert,
+  Balloon,
+  Button,
+  Callout,
+  ConfidenceField,
+  EmptyState,
+  Field,
+  MetaGrid,
+  MicroLabel,
+  PageHeader,
+  Panel,
+  Provenance,
+  SectionHead,
+  Skeleton,
+  TextInput,
+} from "../components/ui";
+import type { ControlPlan, ControlPlanItem, DrawingDetail, ExtractedFeature } from "../types";
+import { displaySheet } from "../types";
+
+function FeatureDrawer({
+  feature,
+  item,
+  preview,
+  editing,
+  draft,
+  onDraft,
+  onAccept,
+  onEdit,
+  onSave,
+}: {
+  feature: ExtractedFeature;
+  item: ControlPlanItem | undefined;
+  preview: string | null;
+  editing: boolean;
+  draft: string;
+  onDraft: (value: string) => void;
+  onAccept: () => void;
+  onEdit: () => void;
+  onSave: () => void;
+}) {
+  const flags = item?.findings.filter((finding) => finding.result !== "pass") ?? [];
+  return (
+    <div className="space-y-4">
+      <Panel className="overflow-hidden">
+        <div className="px-4 py-3">
+          <MicroLabel>Sheet evidence</MicroLabel>
+        </div>
+        {preview ? (
+          <img src={preview} alt={`Sheet ${feature.sheet ?? 1}`} className="max-h-[220px] w-full bg-canvas object-contain" />
+        ) : (
+          <div className="flex h-28 items-center justify-center bg-canvas text-sm text-muted">Preview unavailable</div>
+        )}
+        <div className="px-4 py-3">
+          <Provenance>FROM THE DRAWING</Provenance>
+        </div>
+      </Panel>
+      <Panel className="p-4">
+        <MicroLabel>Extracted field</MicroLabel>
+        {editing ? (
+          <div className="mt-3 space-y-2">
+            <Field label="Characteristic">
+              <TextInput value={draft} onChange={(event) => onDraft(event.target.value)} />
+            </Field>
+            <Button onClick={onSave}>Save edit</Button>
+          </div>
+        ) : (
+          <p className="mt-2 text-sm font-medium text-ink">{feature.characteristic}</p>
+        )}
+        <p className="mt-2 font-mono text-sm tabular text-secondary">
+          {feature.nominal ?? "—"} {feature.unit}
+        </p>
+        <div className="mt-3">
+          <ConfidenceField
+            confidence={feature.confidence}
+            accepted={feature.confidence >= 0.99}
+            onAccept={onAccept}
+            onEdit={onEdit}
+          />
+        </div>
+        <div className="mt-4">
+          <MetaGrid
+            items={[
+              { label: "Sheet", value: displaySheet(feature.sheet) },
+              { label: "CTQ", value: feature.is_ctq ? "Yes" : "No", accent: feature.is_ctq },
+              { label: "MMC", value: feature.material_condition ?? "—" },
+              { label: "Gage", value: item?.selected_gage?.gage_id ?? item?.method_gage ?? "—" },
+              { label: "Confidence", value: `${Math.round(feature.confidence * 100)}%` },
+              { label: "Units", value: feature.unit },
+            ]}
+          />
+        </div>
+      </Panel>
+      {item ? (
+        <Panel className="p-4">
+          <MicroLabel>Gage match</MicroLabel>
+          <p className="mt-2 text-sm">{item.method_gage}</p>
+          <p className="mt-1 text-sm text-secondary">{item.match_rationale}</p>
+          <Provenance>FROM GAGE CRIB</Provenance>
+        </Panel>
+      ) : null}
+      {flags.length > 0 ? (
+        <Panel className="p-4">
+          <MicroLabel>Rule findings</MicroLabel>
+          <ul className="mt-3 space-y-2 text-sm">
+            {flags.map((finding) => (
+              <li key={finding.id} className="flex flex-wrap gap-2">
+                <RuleBadge result={finding.result} />
+                <span>{finding.message}</span>
+              </li>
+            ))}
+          </ul>
+          <Provenance>FROM RULE ENGINE</Provenance>
+        </Panel>
+      ) : (
+        <Callout tone="good">No review flags on this characteristic. Auto-approved items still wait for plan release.</Callout>
+      )}
+      {item ? (
+        <div className="flex items-center justify-between">
+          <ReviewBadge status={item.review_status} />
+          {item.review_status === "pending_review" ? (
+            <Link to="/review" className="text-sm text-accent hover:underline">
+              Open review queue
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export default function DrawingDetailPage() {
   const { id } = useParams();
@@ -16,12 +144,16 @@ export default function DrawingDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [selectedFeatureId, setSelectedFeatureId] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
 
   async function load() {
     setLoading(true);
     try {
       const detail = await api.drawing(drawingId);
       setDrawing(detail);
+      setSelectedFeatureId((current) => current ?? detail.features[0]?.id ?? null);
       if (detail.plan_item_count > 0) {
         setPlan(await api.controlPlan(drawingId));
       } else {
@@ -67,6 +199,33 @@ export default function DrawingDetailPage() {
     }
   }
 
+  const selectedFeature = useMemo(
+    () => drawing?.features.find((feature) => feature.id === selectedFeatureId) ?? drawing?.features[0] ?? null,
+    [drawing, selectedFeatureId],
+  );
+  const selectedItem = plan?.items.find((item) => item.feature_id === selectedFeature?.id);
+
+  async function acceptFeature() {
+    if (!selectedFeature) return;
+    try {
+      await api.patchFeature(drawingId, selectedFeature.id, { accept: true });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not accept extraction");
+    }
+  }
+
+  async function saveEdit() {
+    if (!selectedFeature) return;
+    try {
+      await api.patchFeature(drawingId, selectedFeature.id, { characteristic: draft, accept: true });
+      setEditing(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save edit");
+    }
+  }
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -76,7 +235,7 @@ export default function DrawingDetailPage() {
       </div>
     );
   }
-  if (error) {
+  if (error && !drawing) {
     return (
       <div className="space-y-4">
         <Alert tone="error">{error}</Alert>
@@ -89,24 +248,42 @@ export default function DrawingDetailPage() {
   if (!drawing) return <EmptyState title="Drawing not found" body="Return to the dashboard and open a drawing from the list" />;
 
   const flaggedItems = plan?.items.filter((item) => item.findings.some((finding) => finding.result !== "pass")) ?? [];
+  const mobileDrawer = selectedFeature ? (
+    <FeatureDrawer
+      feature={selectedFeature}
+      item={selectedItem}
+      preview={previews[(selectedFeature.sheet ?? page) - 1] ?? previews[0] ?? null}
+      editing={editing}
+      draft={draft}
+      onDraft={setDraft}
+      onAccept={() => void acceptFeature()}
+      onEdit={() => {
+        setDraft(selectedFeature.characteristic);
+        setEditing(true);
+      }}
+      onSave={() => void saveEdit()}
+    />
+  ) : null;
 
   return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
     <div className="space-y-6">
       <PageHeader
         title={`${drawing.part_number ?? "Unprocessed drawing"} ${drawing.drawing_rev ? `Rev ${drawing.drawing_rev}` : ""}`}
-        description={`${drawing.title ?? drawing.original_filename} · ${drawing.page_count} sheet${drawing.page_count === 1 ? "" : "s"}`}
-        actions={
-          <>
-            <Button onClick={() => void process()} disabled={busy}>
-              {busy ? "Processing" : "Re-process"}
-            </Button>
-            <Link to={`/plans/${drawing.id}`}>
-              <Button variant="secondary">Control plan</Button>
-            </Link>
-          </>
+        description={`${drawing.title ?? drawing.original_filename} · ${drawing.page_count} sheet${drawing.page_count === 1 ? "" : "s"} · ${drawing.pending_review_count} flags waiting`}
+        secondary={
+          <Link to={`/plans/${drawing.id}`}>
+            <Button variant="secondary">Control plan</Button>
+          </Link>
+        }
+        primary={
+          <Button onClick={() => void process()} disabled={busy}>
+            {busy ? "Processing" : "Re-process"}
+          </Button>
         }
       />
       <p className="font-mono text-xs text-muted">{drawing.original_filename}</p>
+      {error ? <Alert tone="error">{error}</Alert> : null}
 
       {drawing.vision_fallback ? (
         <Alert tone="warn">Vision fallback: {drawing.vision_fallback_reason}</Alert>
@@ -169,47 +346,70 @@ export default function DrawingDetailPage() {
       )}
 
       <Panel className="overflow-hidden">
-        <div className="border-b border-line px-5 py-4">
-          <h2 className="text-base font-medium">Extracted features</h2>
-        </div>
+        <SectionHead title="Extracted features" hint="Confidence flagged · from the drawing" />
         {drawing.features.length === 0 ? (
           <p className="px-5 py-6 text-sm text-secondary">No extraction yet. Process the drawing to populate characteristics</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[960px] text-left text-sm">
-              <thead className="border-b border-line bg-canvas text-xs text-muted">
+              <thead className="border-b border-line bg-raised">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Item</th>
-                  <th className="px-3 py-3 font-medium">Sheet</th>
-                  <th className="px-3 py-3 font-medium">Characteristic</th>
-                  <th className="px-3 py-3 font-medium">Nominal</th>
-                  <th className="px-3 py-3 font-medium">Tol + / −</th>
-                  <th className="px-3 py-3 font-medium">GD&T</th>
-                  <th className="px-3 py-3 font-medium">MMC</th>
-                  <th className="px-3 py-3 font-medium">CTQ</th>
-                  <th className="px-3 py-3 font-medium">Confidence</th>
-                  <th className="px-3 py-3 font-medium">Gage</th>
-                  <th className="px-4 py-3 font-medium">Review</th>
+                  <th className="micro px-4 py-3">Item</th>
+                  <th className="micro px-3 py-3">Sheet</th>
+                  <th className="micro px-3 py-3">Characteristic</th>
+                  <th className="micro px-3 py-3">Nominal</th>
+                  <th className="micro px-3 py-3">Tol + / −</th>
+                  <th className="micro px-3 py-3">GD&T</th>
+                  <th className="micro px-3 py-3">MMC</th>
+                  <th className="micro px-3 py-3">CTQ</th>
+                  <th className="micro px-3 py-3">Confidence</th>
+                  <th className="micro px-3 py-3">Gage</th>
+                  <th className="micro px-4 py-3">Review</th>
                 </tr>
               </thead>
               <tbody>
                 {drawing.features.map((feature, index) => {
                   const item = plan?.items.find((row) => row.feature_id === feature.id);
+                  const active = selectedFeature?.id === feature.id;
                   return (
-                    <tr key={feature.id} className="border-b border-line align-top last:border-0 hover:bg-canvas">
+                    <tr
+                      key={feature.id}
+                      onClick={() => {
+                        setSelectedFeatureId(feature.id);
+                        setEditing(false);
+                      }}
+                      className={`cursor-pointer border-b border-line align-top last:border-0 ${
+                        active ? "border-l-4 border-l-accent bg-accent-soft/60" : "hover:bg-raised"
+                      }`}
+                    >
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <Balloon n={item?.item_number ?? index + 1} />
                           <span className="font-mono text-xs text-muted">{feature.feature_key}</span>
                         </div>
                       </td>
-                      <td className="px-3 py-3 font-mono tabular">{feature.sheet ?? "—"}</td>
+                      <td className="px-3 py-3 font-mono tabular">{displaySheet(feature.sheet)}</td>
                       <td className="px-3 py-3">
                         {feature.characteristic}
                         {feature.is_reference ? " (REF)" : ""}
                         {feature.thread_internal === true ? " · plug" : ""}
                         {feature.thread_internal === false ? " · ring" : ""}
                         {feature.angle_method ? ` · ${feature.angle_method}` : ""}
+                        <div className="mt-1">
+                          <ConfidenceField
+                            confidence={feature.confidence}
+                            accepted={feature.confidence >= 0.99}
+                            onAccept={() => {
+                              setSelectedFeatureId(feature.id);
+                              void api.patchFeature(drawingId, feature.id, { accept: true }).then(() => load());
+                            }}
+                            onEdit={() => {
+                              setSelectedFeatureId(feature.id);
+                              setDraft(feature.characteristic);
+                              setEditing(true);
+                            }}
+                          />
+                        </div>
                       </td>
                       <td className="px-3 py-3 font-mono tabular">
                         {feature.nominal ?? "—"} {feature.unit}
@@ -224,8 +424,8 @@ export default function DrawingDetailPage() {
                       </td>
                       <td className="px-3 py-3">{feature.material_condition ?? "—"}</td>
                       <td className="px-3 py-3">{feature.is_ctq ? <Badge tone="ctq">CTQ</Badge> : "—"}</td>
-                      <td className={`px-3 py-3 font-mono tabular ${feature.confidence < 0.75 ? "font-medium text-stamp" : ""}`}>
-                        {feature.confidence.toFixed(2)}
+                      <td className={`px-3 py-3 font-mono tabular ${feature.confidence < 0.75 ? "font-medium text-warn" : ""}`}>
+                        {Math.round(feature.confidence * 100)}%
                       </td>
                       <td className="px-3 py-3">{item?.method_gage ?? "—"}</td>
                       <td className="px-4 py-3">{item ? <ReviewBadge status={item.review_status} /> : "—"}</td>
@@ -274,6 +474,9 @@ export default function DrawingDetailPage() {
           )}
         </Panel>
       ) : null}
+
+    </div>
+      {mobileDrawer ? <aside className="xl:sticky xl:top-6">{mobileDrawer}</aside> : null}
     </div>
   );
 }

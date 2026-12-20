@@ -32,8 +32,109 @@ export interface Health {
   status: string;
   vision_mode: string;
   live_vision_available: boolean;
+  llm_available?: boolean;
   database: string;
   gage_count: number;
+  drawing_count?: number;
+  cal_overdue_count?: number;
+  last_processed_at?: string | null;
+}
+
+export interface FloorPlanItem {
+  item_number: number;
+  characteristic: string;
+  nominal: number | null;
+  unit: string;
+  tolerance_display: string;
+  method_gage: string;
+  sample_size: string;
+  sample_frequency: string;
+  is_ctq: boolean;
+  sheet: number | null;
+}
+
+export interface FloorPlan {
+  drawing_id: number;
+  part_number: string | null;
+  drawing_rev: string | null;
+  title: string | null;
+  export_ready: boolean;
+  released?: boolean;
+  pending_review_count: number;
+  items: FloorPlanItem[];
+}
+
+export interface FloorGage {
+  gage_id: string;
+  name: string;
+  gage_type: string;
+  units: string;
+  range_min: number;
+  range_max: number;
+  location: string;
+  status: string;
+}
+
+export interface FloorInspection {
+  id: number;
+  drawing_id: number | null;
+  part_number: string;
+  serial: string;
+  work_center: string;
+  qty_inspected: number;
+  defect_count: number;
+  inspector_name: string;
+  photo_name: string | null;
+  photo_id: number | null;
+  photo_url: string | null;
+  notes: string | null;
+  created_at: string | null;
+}
+
+export interface FloorPhoto {
+  id: number;
+  original_filename: string;
+  content_type: string;
+  byte_size: number;
+  url: string;
+}
+
+export interface FloorAskResult {
+  answer: string;
+  provenance: string;
+  latency_ms: number;
+  thread_id: string;
+  messages: FloorChatMessage[];
+}
+
+export interface FloorChatMessage {
+  id: number;
+  thread_id: string;
+  role: string;
+  body: string;
+  provenance: string | null;
+  channel: string;
+  sender: string | null;
+  created_at: string | null;
+}
+
+export type DefectBucket = "0" | "1" | "2" | "3+";
+
+export function defectBucketValue(bucket: DefectBucket): number {
+  switch (bucket) {
+    case "0":
+      return 0;
+    case "1":
+      return 1;
+    case "2":
+      return 2;
+    case "3+":
+      return 3;
+    default: {
+      const _exhaustive: never = bucket;
+      return _exhaustive;
+    }
+  }
 }
 
 export interface User {
@@ -190,10 +291,34 @@ export interface ControlPlan {
   items: ControlPlanItem[];
   findings: RuleFinding[];
   export_ready: boolean;
+  flags_cleared: boolean;
+  released: boolean;
+  released_by: string | null;
+  released_at: string | null;
   pending_review_count: number;
   approved_count: number;
   rejected_count: number;
   auto_approved_count: number;
+}
+
+export interface ViewInterpretResult {
+  status: string;
+  ctq: boolean;
+  nist: boolean;
+  cal_overdue: boolean;
+  low_confidence: boolean;
+  sheet: number | null;
+  drawing: string | null;
+  rule: string | null;
+  search: string | null;
+  sort_flags_desc: boolean;
+  group_by: string;
+  source: string;
+  note: string;
+}
+
+export function displaySheet(sheet: number | null | undefined): string {
+  return String(sheet && sheet > 0 ? sheet : 1);
 }
 
 export interface ProcessResult {
@@ -316,7 +441,7 @@ export function userRoleLabel(role: string): string {
     case "quality_engineer":
       return "Quality engineer";
     case "admin":
-      return "Admin";
+      return "Gage admin";
     default: {
       const _exhaustive: never = value;
       return _exhaustive;
