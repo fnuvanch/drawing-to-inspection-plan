@@ -3,16 +3,48 @@
 @tailwind utilities;
 
 :root {
-  color: #1b3a4b;
-  background: #f4f1ea;
+  color: #15202b;
+  background: #f3f5f7;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  font-size: 16px;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
   font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  font-weight: 400;
+  background: #f3f5f7;
+  color: #15202b;
 }
 
 #root {
   min-height: 100vh;
+}
+
+::selection {
+  background: #d5e4ec;
+  color: #15202b;
+}
+
+:focus-visible {
+  outline: 2px solid #1a5270;
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

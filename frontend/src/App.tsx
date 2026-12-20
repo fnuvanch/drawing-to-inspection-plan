@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
+import { Skeleton } from "./components/ui";
 import { useAuth } from "./auth";
 import ControlPlanPage from "./pages/ControlPlanPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -11,7 +12,14 @@ import UploadPage from "./pages/UploadPage";
 
 function RequireAuth() {
   const { user, loading } = useAuth();
-  if (loading) return <p className="p-8 text-sm text-slate-600">Checking session…</p>;
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-app px-6 py-10">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="mt-6 h-40 w-full" />
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
   return <Layout />;
 }

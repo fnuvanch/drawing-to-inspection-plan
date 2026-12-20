@@ -2,26 +2,35 @@ import { gageStatusLabel, reviewStatusLabel, ruleResultLabel } from "../types";
 
 type Tone = "neutral" | "good" | "warn" | "bad" | "ctq";
 
-const TONES: Record<Tone, string> = {
-  neutral: "bg-slate-200 text-ink",
-  good: "bg-emerald-100 text-emerald-900",
-  warn: "bg-amber-100 text-amber-900",
-  bad: "bg-rose-100 text-rose-900",
-  ctq: "bg-orange-100 text-copper",
+const DOT: Record<Tone, string> = {
+  neutral: "bg-muted",
+  good: "bg-good",
+  warn: "bg-warn",
+  bad: "bg-bad",
+  ctq: "bg-stamp",
+};
+
+const TEXT: Record<Tone, string> = {
+  neutral: "text-secondary",
+  good: "text-good",
+  warn: "text-warn",
+  bad: "text-bad",
+  ctq: "text-stamp",
 };
 
 export function Badge({ children, tone = "neutral" }: { children: string; tone?: Tone }) {
   return (
-    <span className={`inline-flex rounded px-2 py-0.5 text-xs font-semibold ${TONES[tone]}`}>
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${TEXT[tone]}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${DOT[tone]}`} aria-hidden="true" />
       {children}
     </span>
   );
 }
 
 export function ReviewBadge({ status }: { status: string }) {
-  let tone: Tone = "neutral";
   try {
     const label = reviewStatusLabel(status);
+    let tone: Tone = "neutral";
     switch (status) {
       case "auto_approved":
       case "approved":

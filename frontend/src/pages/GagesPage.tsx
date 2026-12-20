@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { GageBadge } from "../components/StatusBadge";
+import { Alert, Button, EmptyState, Field, PageHeader, Panel, Select, Skeleton } from "../components/ui";
 import type { Gage } from "../types";
 import { gageTypeLabel } from "../types";
 
@@ -27,6 +28,13 @@ function typeLabel(value: string): string {
   } catch {
     return value;
   }
+}
+
+function statusLabel(value: string): string {
+  if (!value) return "All statuses";
+  if (value === "available") return "Available";
+  if (value === "cal_overdue") return "Cal overdue";
+  return value;
 }
 
 export default function GagesPage() {
@@ -65,9 +73,7 @@ export default function GagesPage() {
     setNotice(null);
     try {
       const result = await api.importGages(csvFile, replace);
-      setNotice(
-        `Imported ${result.imported}, updated ${result.updated}. Inventory now has ${result.gage_count} gages.`,
-      );
+      setNotice(`Imported ${result.imported}, updated ${result.updated}. Inventory now has ${result.gage_count} gages`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "CSV import failed");
@@ -81,7 +87,7 @@ export default function GagesPage() {
     setNotice(null);
     try {
       const result = await api.reseedGages();
-      setNotice(`Inventory reseeded to ${result.gage_count} catalog gages.`);
+      setNotice(`Inventory reseeded to ${result.gage_count} catalog gages`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Reseed failed");
@@ -92,122 +98,111 @@ export default function GagesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-semibold">Shop gage inventory</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Matching uses range coverage, 10:1 capability, and characteristic type. Admins can import CSV or reseed.
-        </p>
-      </div>
+      <PageHeader
+        title="Gage inventory"
+        description="Matching uses range coverage, 10:1 capability, and characteristic type. Admins can import CSV or reseed"
+      />
 
-      {isAdmin && (
-        <section className="rounded-lg border border-ink/10 bg-white p-5 shadow-sm">
-          <h3 className="font-semibold">Refresh inventory</h3>
-          <p className="mt-1 text-sm text-slate-600">
+      {isAdmin ? (
+        <Panel className="p-5">
+          <h2 className="text-base font-medium">Refresh inventory</h2>
+          <p className="mt-1 text-sm text-secondary">
             Upload a CSV with gage_id, name, gage_type, units, range_min, range_max, resolution, and uncertainty.
             Sample file:{" "}
-            <a className="text-teal hover:underline" href="/samples/gage_inventory.csv" download>
+            <a className="text-accent hover:underline" href="/samples/gage_inventory.csv" download>
               gage_inventory.csv
             </a>
           </p>
           <form onSubmit={onImport} className="mt-4 flex flex-wrap items-end gap-3">
-            <label className="text-sm">
-              CSV file
+            <Field label="CSV file">
               <input
                 type="file"
                 accept=".csv,text/csv"
-                className="mt-1 block text-sm"
+                className="block text-sm"
                 onChange={(event) => setCsvFile(event.target.files?.[0] ?? null)}
               />
-            </label>
-            <label className="flex items-center gap-2 text-sm">
+            </Field>
+            <label className="flex h-10 items-center gap-2 text-sm text-secondary">
               <input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />
               Replace entire inventory
             </label>
-            <button
-              type="submit"
-              disabled={!csvFile || busy}
-              className="rounded bg-teal px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-            >
+            <Button type="submit" disabled={!csvFile || busy}>
               Import CSV
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onReseed()}
-              className="rounded border border-ink/20 px-3 py-2 text-sm font-semibold disabled:opacity-50"
-            >
+            </Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => void onReseed()}>
               Reseed catalog
-            </button>
+            </Button>
           </form>
-        </section>
+        </Panel>
+      ) : (
+        <Alert tone="info">CSV import and catalog reseed are available when signed in as admin</Alert>
       )}
 
       <div className="flex flex-wrap gap-3">
-        <select
-          className="rounded border border-slate-300 bg-white px-3 py-2 text-sm"
-          value={gageType}
-          onChange={(event) => setGageType(event.target.value)}
-        >
+        <Select className="w-48" value={gageType} onChange={(event) => setGageType(event.target.value)} aria-label="Filter by gage type">
           {TYPES.map((value) => (
             <option key={value || "all"} value={value}>
               {typeLabel(value)}
             </option>
           ))}
-        </select>
-        <select
-          className="rounded border border-slate-300 bg-white px-3 py-2 text-sm"
-          value={status}
-          onChange={(event) => setStatus(event.target.value)}
-        >
+        </Select>
+        <Select className="w-48" value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by calibration status">
           {STATUSES.map((value) => (
             <option key={value || "all"} value={value}>
-              {value ? value.replace("_", " ") : "All statuses"}
+              {statusLabel(value)}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
-      {loading && <p className="text-sm text-slate-600">Loading inventory…</p>}
-      {notice && <p className="rounded border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">{notice}</p>}
-      {error && <p className="rounded border border-rose-200 bg-rose-50 p-4 text-rose-800">{error}</p>}
-      {!loading && gages.length === 0 && <p className="text-sm text-slate-600">No gages match the current filters.</p>}
-      {!loading && gages.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-ink/10 bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-paper text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-3 py-2">Asset</th>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Range</th>
-                <th>Resolution</th>
-                <th>Uncertainty</th>
-                <th>Cal due</th>
-                <th>Location</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {gages.map((gage) => (
-                <tr key={gage.id} className="border-b border-slate-100">
-                  <td className="px-3 py-2 font-mono text-xs">{gage.gage_id}</td>
-                  <td>{gage.name}</td>
-                  <td>{typeLabel(gage.gage_type)}</td>
-                  <td>
-                    {gage.range_min}–{gage.range_max} {gage.units}
-                  </td>
-                  <td>{gage.resolution}</td>
-                  <td>{gage.uncertainty}</td>
-                  <td>{gage.calibration_due ?? "—"}</td>
-                  <td>{gage.location}</td>
-                  <td>
-                    <GageBadge status={gage.status} />
-                  </td>
+      {loading ? <Skeleton className="h-64 w-full" /> : null}
+      {notice ? <Alert tone="good">{notice}</Alert> : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      {!loading && gages.length === 0 ? (
+        <EmptyState
+          title="No gages match these filters"
+          body="Clear the type or status filter, or ask an admin to import the shop inventory"
+        />
+      ) : null}
+      {!loading && gages.length > 0 ? (
+        <Panel className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[960px] text-left text-sm">
+              <thead className="border-b border-line bg-canvas text-xs text-muted">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Asset</th>
+                  <th className="px-3 py-3 font-medium">Name</th>
+                  <th className="px-3 py-3 font-medium">Type</th>
+                  <th className="px-3 py-3 font-medium">Range</th>
+                  <th className="px-3 py-3 font-medium">Resolution</th>
+                  <th className="px-3 py-3 font-medium">Uncertainty</th>
+                  <th className="px-3 py-3 font-medium">Cal due</th>
+                  <th className="px-3 py-3 font-medium">Location</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {gages.map((gage) => (
+                  <tr key={gage.id} className="border-b border-line last:border-0 hover:bg-canvas">
+                    <td className="px-4 py-3 font-mono text-xs">{gage.gage_id}</td>
+                    <td className="px-3 py-3">{gage.name}</td>
+                    <td className="px-3 py-3">{typeLabel(gage.gage_type)}</td>
+                    <td className="px-3 py-3 font-mono tabular">
+                      {gage.range_min}–{gage.range_max} {gage.units}
+                    </td>
+                    <td className="px-3 py-3 font-mono tabular">{gage.resolution}</td>
+                    <td className="px-3 py-3 font-mono tabular">{gage.uncertainty}</td>
+                    <td className="px-3 py-3 font-mono tabular">{gage.calibration_due ?? "—"}</td>
+                    <td className="px-3 py-3">{gage.location}</td>
+                    <td className="px-4 py-3">
+                      <GageBadge status={gage.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      ) : null}
     </div>
   );
 }

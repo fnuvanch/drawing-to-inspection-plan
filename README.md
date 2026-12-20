@@ -1,14 +1,70 @@
-# QA-101 Drawing to Inspection Control Plan
+<p align="center">
+  <img src="docs/screenshots/review-queue.png" alt="QA-101 review queue: NIST CTC-02 register diameter flagged for missing tolerance, with sheet preview, gage match, and approve or reject" />
+</p>
 
-A manufacturing quality pilot that turns an engineering drawing into an **Inspection Control Plan**. The customer workflow is: upload the print, extract characteristics, match shop gages, run named inspection rules, let a quality engineer clear the review queue, then export Excel and PDF.
+<h1 align="center">QA-101</h1>
+
+<p align="center">
+  <strong>Drawing to Inspection Control Plan</strong><br />
+  Upload a shop print. Match the gage crib. Clear the flags. Export Excel and PDF.
+</p>
+
+<p align="center">
+  FastAPI · React · TypeScript · SQLite or Postgres · mock or live vision
+</p>
+
+<p align="center">
+  <a href="#demo">Demo login</a> ·
+  <a href="#run-locally">Run locally</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#rules-catalog">Shop rules</a> ·
+  <a href="#api-overview">API</a>
+</p>
+
+A manufacturing quality pilot that turns an engineering drawing into a released **Inspection Control Plan**. Quality engineers upload the print, extract characteristics, match shop gages, run named inspection rules, clear the review queue, then export.
 
 This repository is a Forward Deployed Engineering portfolio piece: production-minded defaults, domain rules a shop can argue with, demoable sample data, and a documented path from drawing to released plan.
 
-## Customer problem
+## The shop problem
 
 Quality engineers still balloon drawings by hand, pick gages from tribal knowledge, and rebuild control plans in spreadsheets. Missed MMC bonus, treating a reference dimension as accept/reject, using a plug gage on an external thread, or applying a micrometer 10:1 rule to a 15° angle all create escape risk. QA-101 encodes those shop decisions so review time is spent on the flags, not on reconstructing the print.
 
-## What it does
+## Product
+
+<p align="center">
+  <img src="docs/screenshots/login.png" alt="QA-101 sign-in with quality engineer and gage admin demo accounts" width="49%" />
+  <img src="docs/screenshots/dashboard.png" alt="Shop desk dashboard with drawings waiting for review" width="49%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/manifold-preview.png" alt="Manifold housing print MFD-5520 with MMC position, datums, and pin-gage holes" width="49%" />
+  <img src="docs/screenshots/control-plan.png" alt="Released manifold inspection control plan with Excel and PDF export" width="49%" />
+</p>
+
+| Surface | What a reviewer sees |
+| --- | --- |
+| Sign-in | Quality engineer and gage admin demo roles |
+| Shop desk | Drawings, flag counts, vision mode, gage inventory size |
+| Drawing detail | Rasterized sheets, extracted characteristics, matched gages |
+| Review queue | Only flagged items: preview, rule findings, gage override, approve or reject |
+| Control plan | ICP table with sheet, MMC/LMC/RFS, CTQ, method, sample plan; export blocked until flags clear |
+| Gage inventory | Range, resolution, uncertainty, calibration status; admin CSV import and reseed |
+
+### Drawing previews
+
+<p align="center">
+  <img src="docs/screenshots/ctc02-sheet2.png" alt="NIST CTC-02 sheet 2 isometric preview" width="49%" />
+  <img src="docs/screenshots/spindle-preview.png" alt="Spindle shaft print with external thread, 15 degree angle, and reference diameter" width="49%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/valve-sheet2.png" alt="Two-sheet valve assembly detail print" width="49%" />
+  <img src="docs/screenshots/gage-inventory.png" alt="Admin gage inventory with CSV import and catalog reseed" width="49%" />
+</p>
+
+NIST CTC-02 sheet 2 · spindle shaft with ring-gage thread and sine-bar angle · valve assembly detail · gage crib
+
+## Customer workflow
 
 1. Sign in as a quality engineer or gage admin.
 2. Upload a PDF or PNG drawing. PDFs are rasterized to per-sheet PNG previews.
@@ -39,11 +95,7 @@ flowchart LR
   L --> N[Excel + PDF export]
 ```
 
-Pipeline:
-
 `login → upload → rasterize → vision/mock → extraction JSON → gage match → rules engine → review queue → export`
-
-## Project structure
 
 ```
 qa-101-drawing-to-control-plan/
@@ -52,6 +104,7 @@ qa-101-drawing-to-control-plan/
   docker-compose.yml
   data/sample_drawings/     # extraction JSON sidecars
   samples/                  # mock PNG/PDF drawings and gage CSV
+  docs/screenshots/         # UI captures used on this page
   backend/
     app/                    # FastAPI application
     scripts/seed_gages.py
@@ -62,7 +115,38 @@ qa-101-drawing-to-control-plan/
   frontend/                 # React + TypeScript + Vite + Tailwind
 ```
 
-## Setup
+## Demo
+
+These passwords are for the local portfolio demo only. They are not production secrets.
+
+| Username | Password | Role | Can do |
+| --- | --- | --- | --- |
+| `qe` | `qe-demo` | `quality_engineer` | Upload, process, review, export |
+| `admin` | `admin-demo` | `admin` | Everything a QE can do, plus CSV import, reseed, and user create |
+
+Unauthenticated callers can read `/api/health`. Every other API requires a Bearer token. Mutating review and upload routes require `quality_engineer` or `admin`. Gage import and reseed require `admin`.
+
+### Sample walkthrough
+
+1. Start backend and frontend. Sign in as `qe` / `qe-demo`.
+2. Open **Upload Drawing**. Download `manifold_rev_a.pdf` (MMC, datums, pin-gage holes) or `nist_ctc_02.pdf` (3-sheet NIST print).
+3. Click **Upload and process**. Confirm sheet previews on the drawing detail page.
+4. Open **Review Queue**. Approve flagged items. Override a gage if needed.
+5. Open **Control Plan**. After the queue is clear, export Excel and PDF. Sheet numbers appear on the plan and in the export.
+6. Sign in as `admin` / `admin-demo` to import `samples/gage_inventory.csv` or reseed the catalog on an existing database.
+
+Other samples:
+
+- `samples/bracket_rev_c.png` → inch bracket with mixed flags
+- `samples/shaft_rev_a.pdf` → metric shaft (`SFT-2190` Rev A)
+- `samples/housing_rev_b.png` → housing with missing datums, mixed units, and an oversize span
+- `samples/flange_rev_a.png` → metric flange (`FLG-3308`) with pilot bore, bolt circle, and M8 internal thread
+- `samples/cover_plate_rev_b.pdf` → inch cover (`CVR-1180`) with 1/4-20 holes and a missing thickness tolerance
+- `samples/spindle_rev_b.pdf` → external thread (ring gage), 15° sine-bar angle, reference diameter
+- `samples/valve_assy_rev_c.pdf` → two-sheet assembly/detail with internal M6 plug-gage threads
+- `samples/nist_ctc_01.pdf`, `nist_ctc_02.pdf`, `nist_ctc_03.pdf` → NIST MBE PMI public-domain test drawings. JSON sidecars are curated demo subsets of visible callouts; see [`samples/SOURCES.md`](samples/SOURCES.md).
+
+## Run locally
 
 ### Backend
 
@@ -88,17 +172,6 @@ npm run dev
 
 Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` to FastAPI on port 8000.
 
-### Demo login
-
-These passwords are for the local portfolio demo only. They are not production secrets.
-
-| Username | Password | Role | Can do |
-| --- | --- | --- | --- |
-| `qe` | `qe-demo` | `quality_engineer` | Upload, process, review, export |
-| `admin` | `admin-demo` | `admin` | Everything a QE can do, plus CSV import, reseed, and user create |
-
-Unauthenticated callers can read `/api/health`. Every other API requires a Bearer token. Mutating review and upload routes require `quality_engineer` or `admin`. Gage import and reseed require `admin`.
-
 ### Optional Docker
 
 ```bash
@@ -110,7 +183,7 @@ docker compose up --build
 ## Environment variables
 
 | Variable | Default | Purpose |
-| --- | --- |
+| --- | --- | --- |
 | `DATABASE_URL` | SQLite file under `backend/data/qa101.db` | Use Postgres by setting a SQLAlchemy URL |
 | `VISION_MODE` | `mock` | `mock` or `live` |
 | `OPENAI_API_KEY` | empty | Required for live vision |
@@ -129,26 +202,6 @@ Copy `.env.example` to `.env` if you want local overrides. Do not commit secrets
 - **Live:** Set `VISION_MODE=live` and `OPENAI_API_KEY`. The backend sends **all page images** to the vision model and validates the JSON. If the key is missing or the call fails, the pipeline falls back to mock and records `vision_fallback` plus a reason. Live mode no longer depends on a sibling PNG next to the PDF.
 
 Extraction JSON is always persisted on the drawing record.
-
-## Sample walkthrough
-
-1. Start backend and frontend. Sign in as `qe` / `qe-demo`.
-2. Open **Upload Drawing**. Download `manifold_rev_a.pdf` (MMC, datums, pin-gage holes) or `nist_ctc_02.pdf` (3-sheet NIST print).
-3. Click **Upload and process**. Confirm sheet previews on the drawing detail page.
-4. Open **Review Queue**. Approve flagged items. Override a gage if needed.
-5. Open **Control Plan**. After the queue is clear, export Excel and PDF. Sheet numbers appear on the plan and in the export.
-6. Sign in as `admin` / `admin-demo` to import `samples/gage_inventory.csv` or reseed the catalog on an existing database.
-
-Other samples:
-
-- `samples/bracket_rev_c.png` → inch bracket with mixed flags
-- `samples/shaft_rev_a.pdf` → metric shaft (`SFT-2190` Rev A)
-- `samples/housing_rev_b.png` → housing with missing datums, mixed units, and an oversize span
-- `samples/flange_rev_a.png` → metric flange (`FLG-3308`) with pilot bore, bolt circle, and M8 internal thread
-- `samples/cover_plate_rev_b.pdf` → inch cover (`CVR-1180`) with 1/4-20 holes and a missing thickness tolerance
-- `samples/spindle_rev_b.pdf` → external thread (ring gage), 15° sine-bar angle, reference diameter
-- `samples/valve_assy_rev_c.pdf` → two-sheet assembly/detail with internal M6 plug-gage threads
-- `samples/nist_ctc_01.pdf`, `nist_ctc_02.pdf`, `nist_ctc_03.pdf` → NIST MBE PMI public-domain test drawings. JSON sidecars are curated demo subsets of visible callouts; see `samples/SOURCES.md`.
 
 ## API overview
 
@@ -241,31 +294,9 @@ Tests cover shop rules (pass and fail), 10:1 capability, range coverage, hole �
 - Auth is a portfolio JWT demo with seeded users, not SSO or a full identity provider.
 - Gage matching is deterministic shop logic, not a calibrated MSA study.
 
-## Screenshots
-
-Drawing detail with a rasterized NIST CTC-02 sheet preview:
-
-![NIST CTC-02 sheet 2 preview](docs/screenshots/ctc02-sheet2.png)
-
-Manifold housing print with MMC position, datums, and pin-gage holes:
-
-![Manifold shop print preview](docs/screenshots/manifold-preview.png)
-
-Spindle shaft print with external thread, 15° angle, and a reference diameter:
-
-![Spindle shop print preview](docs/screenshots/spindle-preview.png)
-
-Two-sheet valve assembly detail print:
-
-![Valve assembly sheet 2 preview](docs/screenshots/valve-sheet2.png)
-
-Admin gage inventory with CSV import and catalog reseed:
-
-![Gage inventory admin page](docs/screenshots/gage-inventory.png)
-
 ## NIST credit
 
-NIST CTC-01/02/03 PDFs are public-domain U.S. government works from the NIST MBE PMI Validation project. See `samples/SOURCES.md` and https://www.nist.gov/disclaimer.
+NIST CTC-01/02/03 PDFs are public-domain U.S. government works from the NIST MBE PMI Validation project. See [`samples/SOURCES.md`](samples/SOURCES.md) and [https://www.nist.gov/disclaimer](https://www.nist.gov/disclaimer).
 
 ## Frontend notes
 
