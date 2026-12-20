@@ -1,0 +1,124 @@
+import { DragEvent, FormEvent, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "../api";
+import type { Health } from "../types";
+
+const SAMPLES = [
+  { href: "/samples/bracket_rev_c.png", label: "bracket_rev_c.png — inch bracket, mixed flags" },
+  { href: "/samples/shaft_rev_a.pdf", label: "shaft_rev_a.pdf — metric shaft, threads/keyway" },
+  { href: "/samples/housing_rev_b.png", label: "housing_rev_b.png — missing datums, mixed units" },
+  { href: "/samples/flange_rev_a.png", label: "flange_rev_a.png — metric flange, M8 thread" },
+  { href: "/samples/cover_plate_rev_b.pdf", label: "cover_plate_rev_b.pdf — 1/4-20 cover, missing THK tol" },
+  { href: "/samples/nist_ctc_01.pdf", label: "nist_ctc_01.pdf — NIST public-domain PMI CTC-01" },
+  { href: "/samples/nist_ctc_02.pdf", label: "nist_ctc_02.pdf — NIST CTC-02, 3-sheet GD&T" },
+  { href: "/samples/nist_ctc_03.pdf", label: "nist_ctc_03.pdf — NIST CTC-03 sheet-metal bracket" },
+  { href: "/samples/manifold_rev_a.pdf", label: "manifold_rev_a.pdf — MMC position, datums, pin-gage holes" },
+  { href: "/samples/spindle_rev_b.pdf", label: "spindle_rev_b.pdf — ring-gage thread, angle, reference dim" },
+  { href: "/samples/valve_assy_rev_c.pdf", label: "valve_assy_rev_c.pdf — 2-sheet assembly/detail print" },
+];
+
+export default function UploadPage() {
+  const navigate = useNavigate();
+  const [file, setFile] = useState<File | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+
+  useEffect(() => {
+    api.health().then(setHealth).catch(() => setHealth(null));
+  }, []);
+
+  function onDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setDragOver(false);
+    const dropped = event.dataTransfer.files[0];
+    if (dropped) setFile(dropped);
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const drawing = await api.upload(file);
+      await api.process(drawing.id);
+      navigate(`/drawings/${drawing.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[2fr_1fr]">
+      <section className="rounded-lg border border-ink/10 bg-white p-6 shadow-sm">
+        <h2 className="text-2xl font-semibold">Upload engineering drawing</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          PDF or PNG. Mock mode maps known sample filenames to bundled extraction JSON.
+        </p>
+        <form onSubmit={onSubmit} className="mt-6 space-y-4">
+          <label
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={onDrop}
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-6 py-16 text-center ${
+              dragOver ? "border-teal bg-teal/5" : "border-slate-300 bg-paper"
+            }`}
+          >
+            <input
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg"
+              className="hidden"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+            <span className="font-medium">Drop a drawing here or click to browse</span>
+            <span className="mt-2 text-sm text-slate-500">
+              {file ? file.name : "Accepted: PDF, PNG, JPEG"}
+            </span>
+          </label>
+          {error && <p className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+          <button
+            type="submit"
+            disabled={!file || busy}
+            className="rounded bg-teal px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {busy ? "Extracting and processing…" : "Upload and process"}
+          </button>
+        </form>
+      </section>
+
+      <aside className="space-y-4">
+        <div className="rounded-lg border border-ink/10 bg-white p-5 shadow-sm">
+          <h3 className="font-semibold">Vision mode</h3>
+          <p className="mt-2 text-sm text-slate-600">
+            Current mode: <strong>{health?.vision_mode ?? "unknown"}</strong>
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
+            Live vision {health?.live_vision_available ? "is configured" : "is not configured; mock fallback is used"}.
+          </p>
+        </div>
+        <div className="rounded-lg border border-ink/10 bg-white p-5 shadow-sm">
+          <h3 className="font-semibold">Sample drawings</h3>
+          <p className="mt-2 text-sm text-slate-600">
+            Download a mock print, then upload it. Filenames map to extraction JSON.
+          </p>
+          <ul className="mt-3 space-y-2 text-sm">
+            {SAMPLES.map((sample) => (
+              <li key={sample.href}>
+                <a className="text-teal hover:underline" href={sample.href} download>
+                  {sample.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+    </div>
+  );
+}

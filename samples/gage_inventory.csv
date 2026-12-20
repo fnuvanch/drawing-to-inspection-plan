@@ -1,0 +1,9 @@
+gage_id,name,gage_type,units,range_min,range_max,resolution,uncertainty,calibration_due,location,status,notes
+MIC-001,Outside micrometer 0-1 in,micrometer,in,0.0,1.0,0.00005,0.00008,2027-04-18,Crib A / Drawer 1,available,Digital micrometer carbide faces
+SINE-01,Sine bar 5 in with gage blocks,sine_bar,deg,0.0,60.0,0.02,0.03,2027-05-08,Plate / Angle station,available,Primary shop method for precision angles
+PROT-01,Digital protractor 0-360 deg,protractor,deg,0.0,360.0,0.05,0.08,2027-02-18,Crib B / Bench 3,available,
+THDR-0750,Thread ring gage 3/4-16 UNF 2A,thread_ring,in,0.740,0.760,0.0002,0.0002,2027-03-15,Crib E / Tray 6,available,External spindle thread
+THDR-M12,Thread ring gage M12x1.75 6g,thread_ring,mm,11.7,12.3,0.005,0.005,2027-03-20,Crib E / Tray 6,available,Go / No-Go ring
+THD-M6,Thread plug gage M6x1 6H,thread_plug,mm,5.8,6.2,0.005,0.004,2027-04-28,Crib E / Tray 5,available,Internal M6
+PIN-G,Pin gage set 0.187-0.189 in minus,pin_gage,in,0.187,0.189,0.0001,0.00005,2027-05-28,Crib C / Cabinet 1,available,MFD-5520 dowel holes
+CMM-01,Bridge CMM 24 x 18 x 16 in,cmm,in,0.0,24.0,0.00002,0.00004,2027-03-30,QC Lab / Bay 1,available,Primary layout machine for GD&T

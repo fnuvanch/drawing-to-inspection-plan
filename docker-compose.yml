@@ -1,0 +1,47 @@
+services:
+  api:
+    image: python:3.12-slim
+    working_dir: /app/backend
+    volumes:
+      - ./backend:/app/backend
+      - ./data:/app/data
+      - ./samples:/app/samples
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/backend/data/qa101.db}
+      VISION_MODE: ${VISION_MODE:-mock}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080
+      JWT_SECRET: ${JWT_SECRET:-qa101-demo-local-only-not-for-production}
+    command: >
+      bash -lc "pip install -r requirements.txt &&
+                python scripts/generate_samples.py &&
+                uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "8000:8000"
+
+  web:
+    image: node:22-alpine
+    working_dir: /app/frontend
+    volumes:
+      - ./frontend:/app/frontend
+      - ./samples:/app/samples
+    command: sh -lc "npm install && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: qa101
+      POSTGRES_PASSWORD: qa101
+      POSTGRES_DB: qa101
+    ports:
+      - "5432:5432"
+    volumes:
+      - qa101_pg:/var/lib/postgresql/data
+
+volumes:
+  qa101_pg:
