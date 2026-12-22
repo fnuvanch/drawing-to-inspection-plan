@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/screenshots/review-queue.png" alt="QA-101 review queue: NIST CTC-02 register diameter flagged for missing tolerance, with sheet preview, gage match, and approve or reject" />
+  <img src="docs/screenshots/review-queue.png" alt="Inspection Plan review queue: NIST CTC-02 register diameter flagged for missing tolerance, with sheet preview, gage match, and approve or reject" />
 </p>
 
-<h1 align="center">QA-101</h1>
+<h1 align="center">Drawing to Inspection Plan</h1>
 
 <p align="center">
-  <strong>Drawing to Inspection Control Plan</strong><br />
+  <strong>From shop print to released inspection control plan</strong><br />
   Upload a shop print. Match the gage crib. Clear the flags. Export Excel and PDF.
 </p>
 
@@ -27,12 +27,12 @@ This repository is a Forward Deployed Engineering portfolio piece: production-mi
 
 ## The shop problem
 
-Quality engineers still balloon drawings by hand, pick gages from tribal knowledge, and rebuild control plans in spreadsheets. Missed MMC bonus, treating a reference dimension as accept/reject, using a plug gage on an external thread, or applying a micrometer 10:1 rule to a 15° angle all create escape risk. QA-101 encodes those shop decisions so review time is spent on the flags, not on reconstructing the print.
+Quality engineers still balloon drawings by hand, pick gages from tribal knowledge, and rebuild control plans in spreadsheets. Missed MMC bonus, treating a reference dimension as accept/reject, using a plug gage on an external thread, or applying a micrometer 10:1 rule to a 15° angle all create escape risk. Inspection Plan encodes those shop decisions so review time is spent on the flags, not on reconstructing the print.
 
 ## Product
 
 <p align="center">
-  <img src="docs/screenshots/login.png" alt="Acme Motion Systems QA-101 sign-in with quality engineer and gage admin demo accounts" width="49%" />
+  <img src="docs/screenshots/login.png" alt="Acme Motion Systems Inspection Plan sign-in with quality engineer and gage admin demo accounts" width="49%" />
   <img src="docs/screenshots/dashboard.png" alt="Shop desk with KPI strip, flags by rule, and drawing queue" width="49%" />
 </p>
 
@@ -106,7 +106,7 @@ flowchart LR
 `login → upload → rasterize → vision/mock → extraction JSON → gage match → rules engine → review queue → export`
 
 ```
-qa-101-drawing-to-control-plan/
+drawing-to-inspection-plan/
   README.md
   .env.example
   docker-compose.yml
@@ -321,4 +321,4 @@ NIST CTC-01/02/03 PDFs are public-domain U.S. government works from the NIST MBE
 
 ## Frontend notes
 
-White-labeled QA-101 UI for Acme Motion Systems: copper accent by default, optional teal preset in Settings. Desktop uses a left rail, center workspace, and right evidence drawer. Surfaces include login, Shop desk, Upload, Review Queue, Gage Inventory, Control Plan, Settings, zero-login `/floor` and `/inspect`, and `/ask`. Drawing detail shows multi-sheet previews, sheet numbers, MMC/LMC/RFS, reference dims, thread gage type, and confidence Accept/Edit. Review decisions stay staged until Confirm updates. Empty, loading, and error states are included. TypeScript unions use exhaustive `switch` checks.
+White-labeled Inspection Plan UI for Acme Motion Systems: copper accent by default, optional teal preset in Settings. Desktop uses a left rail, center workspace, and right evidence drawer. Surfaces include login, Shop desk, Upload, Review Queue, Gage Inventory, Control Plan, Settings, zero-login `/floor` and `/inspect`, and `/ask`. Drawing detail shows multi-sheet previews, sheet numbers, MMC/LMC/RFS, reference dims, thread gage type, and confidence Accept/Edit. Review decisions stay staged until Confirm updates. Empty, loading, and error states are included. TypeScript unions use exhaustive `switch` checks.
