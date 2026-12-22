@@ -5,6 +5,7 @@ export type ViewSource = "local" | "llm";
 export interface ParsedView {
   status: ViewStatus;
   ctq: boolean;
+  gdt: boolean;
   nist: boolean;
   calOverdue: boolean;
   lowConfidence: boolean;
@@ -40,10 +41,11 @@ function containsAny(text: string, phrases: string[]): boolean {
   return phrases.some((phrase) => text.includes(phrase));
 }
 
-function emptyView(note: string): ParsedView {
+export function emptyView(note = "Showing all records"): ParsedView {
   return {
     status: "all",
     ctq: false,
+    gdt: false,
     nist: false,
     calOverdue: false,
     lowConfidence: false,
@@ -58,6 +60,24 @@ function emptyView(note: string): ParsedView {
   };
 }
 
+export function hasActiveFilters(view: ParsedView | null): boolean {
+  if (!view) return false;
+  return Boolean(
+    view.status !== "all" ||
+      view.ctq ||
+      view.gdt ||
+      view.nist ||
+      view.calOverdue ||
+      view.lowConfidence ||
+      view.sheet !== null ||
+      view.drawing ||
+      view.rule ||
+      view.search ||
+      view.sortFlagsDesc ||
+      view.groupBy !== "none",
+  );
+}
+
 export function parsePlainEnglish(input: string): ParsedView {
   const raw = input.trim();
   const text = raw.toLowerCase();
@@ -68,9 +88,13 @@ export function parsePlainEnglish(input: string): ParsedView {
   const parsed = emptyView("");
   const notes: string[] = [];
 
-  if (containsAny(text, ["ctq", "critical to quality", "critical characteristic", "key characteristic"])) {
+  if (containsAny(text, ["ctq", "critical to quality", "critical characteristic", "critical", "key characteristic"])) {
     parsed.ctq = true;
-    notes.push("CTQ");
+    notes.push("CTQ / critical");
+  }
+  if (containsAny(text, ["gd&t", "gdt", "true position", "perpendicularity", "flatness", "profile", "concentricity", "runout"])) {
+    parsed.gdt = true;
+    notes.push("GD&T callouts");
   }
   if (containsAny(text, ["nist", "ctc-0", "ctc 0", "ctc0"])) {
     parsed.nist = true;
@@ -110,7 +134,7 @@ export function parsePlainEnglish(input: string): ParsedView {
     notes.push("rejected");
   } else if (containsAny(text, ["pending", "flag", "flags", "review", "waiting", "queue", "open flags"])) {
     parsed.status = "pending";
-    notes.push("waiting for review");
+    notes.push("open flags");
   }
 
   for (const [alias, ruleId] of RULE_ALIASES) {
@@ -148,42 +172,33 @@ export function parsePlainEnglish(input: string): ParsedView {
   else if (text.includes("group by sheet") || text.includes("grouped by sheet")) parsed.groupBy = "sheet";
   if (parsed.groupBy !== "none") notes.push(`grouped by ${parsed.groupBy}`);
 
-  const structured = Boolean(
-    parsed.ctq ||
-      parsed.nist ||
-      parsed.calOverdue ||
-      parsed.lowConfidence ||
-      parsed.sheet !== null ||
-      parsed.drawing ||
-      parsed.rule ||
-      parsed.status !== "all" ||
-      parsed.sortFlagsDesc ||
-      parsed.groupBy !== "none",
-  );
-  if (!structured) {
+  if (!hasActiveFilters(parsed)) {
     parsed.search = text;
-    parsed.note = `Filtered by “${raw}”. Interpreted locally with the phrase parser.`;
+    parsed.note = `Filtered by “${raw}” (local parser).`;
     return parsed;
   }
-  parsed.note = `Interpreted locally: ${notes.join(", ")}.`;
+  parsed.note = `Applied: ${notes.join(", ")}.`;
   return parsed;
 }
 
-export function parsedViewFromApi(payload: {
-  status?: string;
-  ctq?: boolean;
-  nist?: boolean;
-  cal_overdue?: boolean;
-  low_confidence?: boolean;
-  sheet?: number | null;
-  drawing?: string | null;
-  rule?: string | null;
-  search?: string | null;
-  sort_flags_desc?: boolean;
-  group_by?: string;
-  source?: string;
-  note?: string;
-}): ParsedView {
+export function parsedViewFromApi(
+  payload: {
+    status?: string;
+    ctq?: boolean;
+    nist?: boolean;
+    cal_overdue?: boolean;
+    low_confidence?: boolean;
+    sheet?: number | null;
+    drawing?: string | null;
+    rule?: string | null;
+    search?: string | null;
+    sort_flags_desc?: boolean;
+    group_by?: string;
+    source?: string;
+    note?: string;
+  },
+  rawQuery = "",
+): ParsedView {
   const status: ViewStatus =
     payload.status === "pending" || payload.status === "approved" || payload.status === "rejected" ? payload.status : "all";
   const groupBy: ViewGroup =
@@ -191,16 +206,19 @@ export function parsedViewFromApi(payload: {
       ? payload.group_by
       : "none";
   const source: ViewSource = payload.source === "llm" ? "llm" : "local";
+  const lower = rawQuery.toLowerCase();
+  const gdt = containsAny(lower, ["gd&t", "gdt", "true position", "perpendicularity", "flatness", "profile", "runout"]);
   return {
     status,
     ctq: Boolean(payload.ctq),
+    gdt,
     nist: Boolean(payload.nist),
     calOverdue: Boolean(payload.cal_overdue),
     lowConfidence: Boolean(payload.low_confidence),
     sheet: payload.sheet ?? null,
     drawing: payload.drawing ?? null,
     rule: payload.rule ?? null,
-    search: payload.search ?? null,
+    search: gdt && payload.search && containsAny(payload.search.toLowerCase(), ["gd&t", "gdt"]) ? null : (payload.search ?? null),
     sortFlagsDesc: Boolean(payload.sort_flags_desc),
     groupBy,
     source,
@@ -211,9 +229,9 @@ export function parsedViewFromApi(payload: {
 export function viewSourceLabel(source: ViewSource): string {
   switch (source) {
     case "llm":
-      return "Interpreted by LLM";
+      return "LLM parser";
     case "local":
-      return "Interpreted locally";
+      return "Local parser";
     default: {
       const _exhaustive: never = source;
       return _exhaustive;

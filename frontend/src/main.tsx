@@ -4,16 +4,18 @@ import { BrowserRouter } from "react-router-dom";
 import "@fontsource/ibm-plex-sans/400.css";
 import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-sans/700.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/source-serif-4/400.css";
 import "@fontsource/source-serif-4/500.css";
 import "@fontsource/source-serif-4/600.css";
 import App from "./App";
 import { AuthProvider } from "./auth";
-import { applyTheme, readStoredPreset, themeForPreset } from "./theme";
+import { applyBrandTheme, getStoredBrandPresetId } from "./lib/brand-theme";
 import "./index.css";
 
-applyTheme(themeForPreset(readStoredPreset()));
+applyBrandTheme(getStoredBrandPresetId());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

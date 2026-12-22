@@ -1,21 +1,21 @@
 import { gageStatusLabel, reviewStatusLabel, ruleResultLabel } from "../types";
 
-type Tone = "neutral" | "good" | "warn" | "action" | "bad" | "ctq";
+export type Tone = "neutral" | "good" | "warn" | "action" | "bad" | "ctq";
 
 function pillClass(tone: Tone): string {
   switch (tone) {
     case "neutral":
-      return "bg-raised text-secondary";
+      return "border-slate-200 bg-slate-100 text-slate-700";
     case "good":
-      return "bg-good-soft text-good";
+      return "border-emerald-200 bg-emerald-50 text-emerald-800";
     case "warn":
-      return "bg-warn-soft text-warn";
+      return "border-amber-200 bg-amber-50 text-amber-800";
     case "action":
-      return "bg-action-soft text-action";
+      return "border-indigo-200 bg-indigo-50 text-indigo-800";
     case "bad":
-      return "bg-bad-soft text-bad";
+      return "border-rose-200 bg-rose-50 text-rose-800";
     case "ctq":
-      return "bg-accent-soft text-accent-ink";
+      return "border-[var(--brand-border,#FDE68A)] bg-[var(--brand-soft,#FEF3C7)] text-[var(--brand-text,#92400E)]";
     default: {
       const _exhaustive: never = tone;
       return _exhaustive;
@@ -23,15 +23,29 @@ function pillClass(tone: Tone): string {
   }
 }
 
-export function Badge({ children, tone = "neutral" }: { children: string; tone?: Tone }) {
+export function Badge({
+  children,
+  tone = "neutral",
+  animatePop = false,
+  className = "",
+}: {
+  children: string;
+  tone?: Tone;
+  animatePop?: boolean;
+  className?: string;
+}) {
   return (
-    <span className={`inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-medium ${pillClass(tone)}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap ${pillClass(tone)} ${
+        animatePop ? "t-score-pop" : ""
+      } ${className}`}
+    >
       {children}
     </span>
   );
 }
 
-export function ReviewBadge({ status }: { status: string }) {
+export function ReviewBadge({ status, animatePop = false }: { status: string; animatePop?: boolean }) {
   try {
     const label = reviewStatusLabel(status);
     let tone: Tone = "neutral";
@@ -41,7 +55,7 @@ export function ReviewBadge({ status }: { status: string }) {
         tone = "good";
         break;
       case "pending_review":
-        tone = "warn";
+        tone = "action";
         break;
       case "rejected":
         tone = "bad";
@@ -49,7 +63,11 @@ export function ReviewBadge({ status }: { status: string }) {
       default:
         tone = "neutral";
     }
-    return <Badge tone={tone}>{label}</Badge>;
+    return (
+      <Badge tone={tone} animatePop={animatePop}>
+        {label}
+      </Badge>
+    );
   } catch {
     return <Badge>{status}</Badge>;
   }
@@ -108,12 +126,14 @@ export function DrawingStatusBadge({ status, label }: { status: string; label: s
       tone = "good";
       break;
     case "in_review":
+      tone = "action";
+      break;
     case "extracted":
     case "processed":
       tone = "warn";
       break;
     case "uploaded":
-      tone = "action";
+      tone = "neutral";
       break;
     case "rejected":
       tone = "bad";

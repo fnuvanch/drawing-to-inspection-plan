@@ -1,7 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Send } from "lucide-react";
 import { api } from "../api";
-import { DEFAULT_THEME } from "../theme";
+import { useBrandTheme } from "../lib/brand-theme";
 import type { FloorChatMessage } from "../types";
 
 const THREAD_KEY = "qa101_ask_thread";
@@ -27,17 +28,18 @@ function toChatMessage(row: FloorChatMessage): ChatMessage {
     id: row.id,
     role,
     text: row.body,
-    meta: row.role === "user" ? "Sent" : `Delivered · ${row.provenance ?? "FROM THE SHOP DESK"}`,
+    meta: row.role === "user" ? "Sent" : `Delivered · ${row.provenance ?? "FROM CONTROL PLAN"}`,
   };
 }
 
 export default function AskPlanPage() {
+  const { preset } = useBrandTheme();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 1,
       role: "system",
-      text: "Ask for a gage ID, a part number, CTQs, plan status, or which tools are cal-overdue.",
-      meta: "Ready · SMS-ready webhook at POST /api/floor/sms",
+      text: "Ask for a gage ID, part number, CTQ list, plan release status, or overdue calibration tools.",
+      meta: "Ready · SMS webhook at POST /api/floor/sms",
     },
   ]);
   const [draft, setDraft] = useState("");
@@ -54,7 +56,7 @@ export default function AskPlanPage() {
         setMessages(rows.map(toChatMessage));
       })
       .catch(() => {
-        /* keep the welcome message if the thread cannot load */
+        /* keep welcome message */
       });
   }, []);
 
@@ -83,64 +85,78 @@ export default function AskPlanPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col bg-canvas">
-      <header className="flex items-center gap-3 border-b border-line bg-surface px-4 py-3">
-        <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white">
-          {DEFAULT_THEME.monogram}
-        </span>
-        <div>
-          <p className="text-sm font-medium text-ink">{DEFAULT_THEME.customerName} Plan desk</p>
-          <p className="text-xs text-muted">Shop floor · messaging lookup · SMS-ready</p>
-        </div>
-      </header>
-
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-        {messages.map((message) => (
-          <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div
-              className={`max-w-[85%] rounded-card px-3 py-2 text-sm leading-5 ${
-                message.role === "user" ? "bg-accent text-white" : "bg-raised text-ink"
-              }`}
-            >
-              <p className="whitespace-pre-wrap">{message.text}</p>
-              {message.meta ? (
-                <p className={`mt-1 text-[11px] ${message.role === "user" ? "text-white/80" : "text-muted"}`}>{message.meta}</p>
-              ) : null}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <form onSubmit={send} className="border-t border-line bg-surface px-4 py-3">
-        <div className="flex gap-2">
-          <input
-            className="h-11 flex-1 rounded-pill border border-line bg-canvas px-4 text-sm"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Ask the plan or gage crib"
-            aria-label="Ask the plan"
-          />
-          <button
-            type="submit"
-            disabled={busy || !draft.trim()}
-            className="h-11 rounded-pill bg-accent px-4 text-sm font-medium text-white disabled:opacity-50"
+    <div className="min-h-screen bg-[#F8F9FB]">
+      <div className="mx-auto flex min-h-screen max-w-md flex-col border-x border-slate-200 bg-white">
+        {/* Native Messaging Header */}
+        <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-mono-num text-xs font-bold text-white"
+            style={{ backgroundColor: "var(--brand, #D97706)" }}
           >
-            Send
-          </button>
+            {preset.initials}
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900">{preset.name} · Plan desk</p>
+            <p className="font-mono-num text-[11px] text-slate-500">Shop-floor lookup · SMS-ready</p>
+          </div>
+        </header>
+
+        {/* Thread Feed */}
+        <div className="flex-1 space-y-3 overflow-y-auto bg-[#F8F9FB] px-4 py-4">
+          {messages.map((message) => (
+            <div key={message.id} className={`t-drawer-in flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div
+                className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                  message.role === "user"
+                    ? "ml-auto rounded-br-sm bg-[var(--brand,#D97706)] text-white"
+                    : "mr-auto rounded-bl-sm border border-slate-200 bg-white text-slate-800"
+                }`}
+              >
+                <p className="whitespace-pre-wrap">{message.text}</p>
+                {message.meta ? (
+                  <p
+                    className={`mt-1 font-mono-num text-[10px] ${
+                      message.role === "user" ? "text-white/80" : "text-slate-400"
+                    }`}
+                  >
+                    {message.meta}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          ))}
         </div>
-        <p className="mt-2 text-center text-xs text-muted">
-          Thread stays on this device after reload. A carrier can later POST {"{from, body}"} to /api/floor/sms.
-        </p>
-        <p className="mt-2 text-center text-xs text-muted">
-          <Link className="text-accent hover:underline" to="/floor">
-            Floor inspect
-          </Link>
-          {" · "}
-          <Link className="text-accent hover:underline" to="/login">
-            Engineer sign-in
-          </Link>
-        </p>
-      </form>
+
+        {/* Composer */}
+        <form onSubmit={send} className="border-t border-slate-200 bg-white px-4 py-3">
+          <div className="flex gap-2">
+            <input
+              className="t-focus h-10 flex-1 min-w-0 rounded-full border border-slate-300 bg-slate-50 px-4 text-sm text-slate-900 placeholder:text-slate-400"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Ask CTQs, gages, or part status…"
+              aria-label="Ask the plan"
+            />
+            <button
+              type="submit"
+              disabled={busy || !draft.trim()}
+              className="t-press t-focus inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--brand,#D97706)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-hover,#B45309)] disabled:opacity-50"
+            >
+              <Send size={13} aria-hidden="true" />
+              <span>Send</span>
+            </button>
+          </div>
+          <p className="mt-2.5 text-center text-[11px] text-slate-500">
+            <Link className="font-semibold text-[var(--brand-text,#92400E)] hover:underline" to="/floor">
+              Floor inspect
+            </Link>
+            {" · "}
+            <Link className="font-semibold text-[var(--brand-text,#92400E)] hover:underline" to="/login">
+              Engineer sign-in
+            </Link>
+          </p>
+        </form>
+      </div>
     </div>
   );
 }
